@@ -10,6 +10,7 @@ import {
 import { useLocation } from "react-router";
 import type { Commands, Result, Services, ViewData } from "../services/contracts.ts";
 import { showDeviceReminders } from "../services/reminders.ts";
+import { LoadingView } from "./loading.tsx";
 
 interface Settings {
   distance: number | "all";
@@ -19,12 +20,13 @@ export interface UI extends Settings {
   data: ViewData;
   mode: Services["mode"];
   routeStatus: ReactNode;
+  routePending: boolean;
   run: Services["run"];
   read: Services["read"];
   dialog: (contents: ReactNode) => void;
   close: () => void;
   lockDialog: () => (() => boolean) | undefined;
-  notify: (text: string, undo?: () => Promise<unknown>) => void;
+  notify: (text: string, undo?: () => Promise<unknown>, key?: string) => void;
 }
 export const Context = createContext<UI | null>(null);
 export function useUI() {
@@ -37,11 +39,15 @@ export function Provider({ services, children }: { services: Services; children:
   const location = useLocation();
   const [distance, setDistance] = useState<Settings["distance"]>(5);
   const [revision, setRevision] = useState(0);
-  const [view, setView] = useState<{ key: string; data: ViewData }>();
+  const [view, setView] = useState<{
+    key: string;
+    distance: Settings["distance"];
+    data: ViewData;
+  }>();
   const [failure, setFailure] = useState<{ key: string; message: string }>();
   const [modal, setModal] = useState<ReactNode>(null);
   const [notices, setNotices] = useState<
-    { id: string; text: string; undo?: () => Promise<unknown> }[]
+    { id: string; text: string; undo?: () => Promise<unknown>; key?: string }[]
   >([]);
   const priorFocus = useRef<HTMLElement | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -84,7 +90,7 @@ export function Provider({ services, children }: { services: Services; children:
       })
       .then((data) => {
         if (active) {
-          setView({ key, data });
+          setView({ key, distance, data });
           setFailure(undefined);
           if (data.session)
             showDeviceReminders(`${services.mode}.${data.session.user.id}`, data.notifs);
@@ -179,11 +185,11 @@ export function Provider({ services, children }: { services: Services; children:
     return () => document.removeEventListener("keydown", onKey);
   }, [modal]);
 
-  function notify(text: string, undo?: () => Promise<unknown>) {
+  function notify(text: string, undo?: () => Promise<unknown>, key?: string) {
     const id = crypto.randomUUID();
     setNotices((items) => [
-      ...(undo ? items : items.filter((notice) => notice.undo)),
-      { id, text, undo },
+      ...items.filter((notice) => (!key || notice.key !== key) && (undo || notice.undo)),
+      { id, text, undo, key },
     ]);
     setTimeout(
       () => setNotices((items) => items.filter((item) => item.id !== id)),
@@ -199,6 +205,8 @@ export function Provider({ services, children }: { services: Services; children:
   }
 
   const error = failure?.key === key ? failure.message : undefined;
+  const pagePending = view?.key.split("?")[0] !== location.pathname;
+  const routePending = !error && (view?.key !== key || view.distance !== distance);
   const routeStatus = error ? (
     <div className="empty" role="alert">
       <h1>Could not load FreshSave</h1>
@@ -213,10 +221,8 @@ export function Provider({ services, children }: { services: Services; children:
         Retry
       </button>
     </div>
-  ) : view?.key.split("?")[0] !== location.pathname ? (
-    <div role="status" aria-busy="true">
-      <p className="wrap py-8">Loading FreshSave…</p>
-    </div>
+  ) : pagePending ? (
+    <LoadingView />
   ) : null;
   if (
     !view ||
@@ -230,6 +236,7 @@ export function Provider({ services, children }: { services: Services; children:
         data: view.data,
         mode: services.mode,
         routeStatus,
+        routePending,
         distance,
         setDistance,
         run,

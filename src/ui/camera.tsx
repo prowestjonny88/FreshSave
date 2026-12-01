@@ -79,7 +79,7 @@ export function Camera({
           ref={video}
           muted
           playsInline
-          aria-label={kind === "photo" ? "Date label preview" : "Barcode preview"}
+          aria-label={kind === "photo" ? "Pack photo preview" : "Barcode preview"}
         />
         {ready && (
           <span
@@ -103,7 +103,7 @@ export function Camera({
       ) : ready ? (
         <p className="camera-hint">
           {kind === "photo"
-            ? "Fit the printed date inside the guide."
+            ? "Fit the printed date and any nearby barcode inside the guide."
             : "Fit the barcode inside the guide. It scans automatically."}
         </p>
       ) : null}
@@ -119,7 +119,7 @@ export function Camera({
               if (element?.videoWidth) onRead(grabFrame(element));
             }}
           >
-            Read date label
+            Read pack photo
           </Button>
         )}
       </div>

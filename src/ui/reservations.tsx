@@ -43,6 +43,17 @@ const time = (r: Reservation) =>
         ? r.collectedAt
         : r.decidedAt || r.createdAt;
 const open = (r: Reservation) => r.status === "pending" || r.status === "confirmed";
+const statusTones = {
+  pending: "y",
+  confirmed: "g",
+  completed: "g",
+  cancelled: "",
+  declined: "",
+  expired: "r",
+} as const satisfies Record<Reservation["status"], string>;
+const statusTone = (r: Reservation) =>
+  r.status === "completed" && r.disputed ? "r" : statusTones[r.status];
+
 const status = (r: Reservation) => {
   switch (r.status) {
     case "pending":
@@ -179,7 +190,7 @@ function Handover({ r }: { r: Reservation }) {
           <Button className="btn sec" disabled={busy} onClick={close}>
             Cancel
           </Button>
-          <Button type="submit" className="btn sage" disabled={busy}>
+          <Button type="submit" className="btn sage" pending={busy}>
             {busy ? "Recording…" : "Record handover"}
           </Button>
         </div>
@@ -440,20 +451,22 @@ export function ReservationList() {
     <>
       <Heading
         group={seller ? "Rescue" : undefined}
-        title={seller ? "Reservations & handovers" : "My reservations"}
+        title={seller ? "Customer orders" : retailer ? "My own orders" : "My reservations"}
         sub={
           seller
-            ? "Respond within two hours, then complete handover with the buyer’s pickup code."
-            : "Reserved food to collect. Pay the seller in person."
+            ? "Manage customers’ reservations from your store."
+            : retailer
+              ? "View food you reserved from other stores."
+              : "Reserved food to collect. Pay the seller in person."
         }
       />
       {retailer && (
         <div className="seg">
           <Link className={seller ? "on" : ""} to="/reservations?view=seller&tab=pending">
-            Handling reservations
+            Customer orders
           </Link>
           <Link className={seller ? "" : "on"} to="/reservations?view=buyer">
-            My own orders
+            My orders
           </Link>
         </div>
       )}
@@ -523,7 +536,10 @@ export function ReservationList() {
                     {seller ? r.buyerName : r.terms.sellerName}
                   </td>
                   <td data-l="Quantity">
-                    {r.qty} × · {rm(r.qty * r.terms.price)}
+                    <div>
+                      {units(r.qty)}
+                      <div className="mute sm">{rm(r.qty * r.terms.price)} total</div>
+                    </div>
                   </td>
                   <td data-l="When" className="work-deadline">
                     <div className="tcell">
@@ -533,7 +549,7 @@ export function ReservationList() {
                         <b>Pickup deadline: {formatDeadline(r.collectBy)}</b>
                       ) : (
                         <>
-                          <Badge>{status(r)}</Badge>
+                          <Badge tone={statusTone(r)}>{status(r)}</Badge>
                           {r.status === "expired" && <span>{reasons[r.reason || ""]}</span>}
                         </>
                       )}
@@ -597,6 +613,8 @@ export function ReservationDetail() {
         listing.pickTo !== t.window.to)) ||
     (store && (store.name !== t.sellerName || store.area !== t.sellerArea));
   const heading = r.status === "pending" ? "Waiting for the seller" : status(r);
+  const tone = statusTone(r);
+  const bannerStyle = { g: "", y: " wait", r: " bad", "": " closed" }[tone];
   const description =
     r.status === "pending"
       ? (seller ? "Respond by " : "Seller must respond by ") + formatDeadline(r.respondBy)
@@ -637,26 +655,17 @@ export function ReservationDetail() {
     <div className="confirm">
       <div className="crumbs">
         <Link to={seller ? "/reservations?view=seller" : "/reservations?view=buyer"}>
-          {seller ? "Reservations & handovers" : "My reservations"}
+          {seller
+            ? "Customer orders"
+            : data.session?.user.role === "retailer"
+              ? "My own orders"
+              : "My reservations"}
         </Link>{" "}
         › {r.ref} {r.sample && <span className="tagtype sample">Sample record</span>}
       </div>
-      <div
-        className={
-          "okbar" +
-          (r.status === "pending"
-            ? " wait"
-            : r.status === "confirmed" || r.status === "completed"
-              ? ""
-              : " bad")
-        }
-      >
+      <div className={"okbar" + bannerStyle}>
         <span className="c" aria-hidden="true">
-          {r.status === "pending"
-            ? "…"
-            : r.status === "confirmed" || r.status === "completed"
-              ? "✓"
-              : "–"}
+          {tone === "y" ? "…" : tone === "g" ? "✓" : "–"}
         </span>
         <div>
           <h1>{heading}</h1>
@@ -714,9 +723,7 @@ export function ReservationDetail() {
       )}
       <div className="two">
         <div className="box">
-          <h3>
-            Agreed terms <Badge>Locked at booking</Badge>
-          </h3>
+          <h3>Agreed terms</h3>
           <div className="srow">
             <Picture src={listing?.photos[0]} />
             <div>
@@ -737,7 +744,7 @@ export function ReservationDetail() {
             </dd>
             <dt>Status</dt>
             <dd>
-              <Badge>{status(r)}</Badge>
+              <Badge tone={tone}>{status(r)}</Badge>
             </dd>
             <dt>Listing cutoff at booking</dt>
             <dd>{formatDeadline(storeTime(t.window.until, t.window.to))}</dd>
@@ -762,7 +769,6 @@ export function ReservationDetail() {
           </div>
         )}
       </div>
-      {!open(r) && <Disclosure title="Booked pickup details">{pickupDetails}</Disclosure>}
       {!seller && r.status === "confirmed" && (
         <div className="box safety">
           <h3>At pickup, check the food yourself</h3>
@@ -772,20 +778,22 @@ export function ReservationDetail() {
           </ul>
         </div>
       )}
-      <details className="box hist">
-        <summary>History</summary>
-        <ul className="alist">
-          {r.events.map((event, index) => (
-            <li key={index}>
-              <span>
-                {event.type}
-                {event.by && " by " + event.by}
-              </span>
-              <small>{formatDeadline(event.at)}</small>
-            </li>
-          ))}
-        </ul>
-      </details>
+      <div className="reservation-record">
+        {!open(r) && <Disclosure title="Booked pickup details">{pickupDetails}</Disclosure>}
+        <Disclosure title="Reservation history">
+          <ul className="alist">
+            {r.events.map((event, index) => (
+              <li key={index}>
+                <span>
+                  {event.type}
+                  {event.by && " by " + event.by}
+                </span>
+                <small>{formatDeadline(event.at)}</small>
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
+      </div>
       <div className="row-acts end">
         <ReservationActions seller={seller} r={r} detail />
       </div>

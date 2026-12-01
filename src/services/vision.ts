@@ -4,6 +4,7 @@
  * Text Recognition + Barcode Scanning. Libraries are loaded lazily.
  */
 import { parseOcrDate, type OcrDate } from "../domain/ocr-date.ts";
+import { gtinOk } from "../domain/barcode.ts";
 
 export async function recognizeText(
   image: string,
@@ -81,6 +82,27 @@ export function grabFrame(video: HTMLVideoElement): string {
 }
 
 type Detector = { detect(src: CanvasImageSource): Promise<{ rawValue: string }[]> };
+
+export async function readPhotoBarcode(source: string): Promise<string | undefined> {
+  const image = new Image();
+  image.src = source;
+  await image.decode();
+  const { BrowserMultiFormatReader } = await import("@zxing/browser");
+  const { BarcodeFormat, DecodeHintType, NotFoundException } = await import("@zxing/library");
+  const hints = new Map([
+    [
+      DecodeHintType.POSSIBLE_FORMATS,
+      [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.ITF],
+    ],
+  ]);
+  try {
+    const result = await new BrowserMultiFormatReader(hints).decodeFromImageElement(image);
+    const code = result.getText();
+    return gtinOk(code) ? code : undefined;
+  } catch (error) {
+    if (!(error instanceof NotFoundException)) throw error;
+  }
+}
 
 /** Start scanning barcodes from the camera. Returns a stop function. */
 export async function scanBarcodes(

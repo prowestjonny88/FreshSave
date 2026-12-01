@@ -33,6 +33,34 @@ export function storeTime(date: string, clock: string): number {
   return Date.parse(date + "T" + clock + ":00+08:00");
 }
 
+export function bookingDeadline(window: PickupWindow): number {
+  const cap = storeTime(window.until, window.to) - POLICY.leadMin * 60_000;
+  if (!Number.isFinite(cap)) return NaN;
+  const day = storeDay(cap);
+  return cap < storeTime(day, window.from)
+    ? storeTime(shiftDay(day, -1), window.to)
+    : Math.min(cap, storeTime(day, window.to));
+}
+
+export function sellerResponseDeadline(window: PickupWindow, requestedAt: number): number | null {
+  const day = storeDay(requestedAt);
+  const opens = storeTime(day, window.from);
+  const closes = storeTime(day, window.to);
+  const latest = bookingDeadline(window);
+  const dailyTime = closes - opens;
+  if (!Number.isFinite(latest + dailyTime) || dailyTime <= 0) return null;
+  const first = requestedAt >= closes ? opens + DAY : Math.max(opens, requestedAt);
+  if (first > latest) return null;
+
+  const firstClose = first >= closes ? closes + DAY : closes;
+  const remaining = POLICY.respondH * HOUR - (firstClose - first);
+  if (remaining <= 0) return Math.min(latest, first + POLICY.respondH * HOUR);
+
+  const fullDays = Math.ceil(remaining / dailyTime) - 1;
+  const nextOpening = firstClose - dailyTime + DAY;
+  return Math.min(latest, nextOpening + fullDays * DAY + remaining - fullDays * dailyTime);
+}
+
 export function daysUntil(date: string, now: number): number {
   return (Date.parse(date) - Date.parse(storeDay(now))) / DAY;
 }

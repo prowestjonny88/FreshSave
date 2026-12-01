@@ -6,6 +6,12 @@ import type { Role } from "../domain/model.ts";
 import { Avatar, Button, Check, Field, Note } from "./primitives.tsx";
 import { useUI } from "./state.tsx";
 
+const submitLabels = {
+  login: { ready: "Log in", busy: "Logging in…" },
+  register: { ready: "Create account", busy: "Creating account…" },
+  forgot: { ready: "Continue", busy: "Sending…" },
+};
+
 export function Brand({ light = false, to = "/market" }: { light?: boolean; to?: string }) {
   return (
     <Link className={"logo" + (light ? " inv" : "")} to={to} aria-label="FreshSave home">
@@ -280,8 +286,8 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
                   {error || linkError}
                 </div>
               )}
-              <Button disabled={busy} type="submit" className="btn block">
-                {page === "login" ? "Log in" : page === "register" ? "Create account" : "Continue"}
+              <Button pending={busy} type="submit" className="btn block">
+                {submitLabels[page][busy ? "busy" : "ready"]}
               </Button>
             </form>
           )}

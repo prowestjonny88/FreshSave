@@ -76,7 +76,15 @@ export async function launch({ width = 1440, height = 900, url, realClock = fals
   const api = {
     errors, logs, netfails, sleep, send,
     async eval(expr) { const r = await send('Runtime.evaluate', { expression: `(async()=>{${expr}})()`, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value },
-    async ready() { for (let i = 0; i < 80; i++) { try { const ok = await api.eval(`return !!document.querySelector('#root')?.children.length && (!!document.querySelector('.auth-card h1') || !!document.querySelector('#main')?.innerHTML.length || !!document.querySelector('.auth-plain'))`); if (ok) return } catch {} await sleep(150) } throw new Error('app did not render') },
+    async ready() {
+      for (let attempt = 0; attempt < 80; attempt++) {
+        try {
+          if (await api.eval(`return !!document.querySelector('#root :is(main h1, .auth-card h1, .auth-plain, #reset-password)') || !!document.querySelector('#main')?.innerHTML.length`)) return
+        } catch { /* The page can navigate while the runtime is being queried. */ }
+        await sleep(150)
+      }
+      throw new Error('FreshSave did not render' + (errors[0] ? ': ' + errors[0] : ''))
+    },
     async goto(u) { await send('Page.navigate', { url: u }); await sleep(300); await api.ready() },
     async reload() { await send('Page.reload'); await sleep(300); await api.ready() },
     async fresh(u = new URL('#/login', BASE_URL).href) { await api.goto(u); await api.eval(`localStorage.clear(); sessionStorage.clear()`); await api.reload() },
@@ -85,6 +93,28 @@ export async function launch({ width = 1440, height = 900, url, realClock = fals
     async click(sel) { const ok = await api.eval(`const e=document.querySelector(${JSON.stringify(sel)}); if(!e) return false; e.click(); return true`); if (!ok) throw new Error('click: not found ' + sel); await sleep(200) },
     async text(sel = 'body') { return api.eval(`return document.querySelector(${JSON.stringify(sel)})?.innerText ?? null`) },
     async has(sel) { return api.eval(`return !!document.querySelector(${JSON.stringify(sel)})`) },
+    async attachTestPhoto(sel) {
+      const parent = `document.querySelector(${JSON.stringify(sel)})?.closest('.upl')`;
+      const initialCount = await api.eval(`return ${parent}?.querySelectorAll('.slot').length ?? 0`);
+      await api.eval(`
+        const input = document.querySelector(${JSON.stringify(sel)});
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 40;
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#b64832';
+        context.fillRect(6, 6, 28, 28);
+        const image = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg'));
+        const files = new DataTransfer();
+        files.items.add(new File([image], 'test-product.jpg', { type: 'image/jpeg' }));
+        input.files = files.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      `);
+      for (let attempt = 0; attempt < 50; attempt++) {
+        if (await api.eval(`return (${parent}?.querySelectorAll('.slot').length ?? 0) > ${initialCount}`)) return;
+        await api.sleep(100);
+      }
+      throw new Error('The test listing photo did not appear in the preview.');
+    },
     async type(sel, v) { await api.eval(`const e=document.querySelector(${JSON.stringify(sel)}); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value').set.call(e, ${JSON.stringify(v)}); e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true}))`); await sleep(80) },
     async check(sel, on = true) { await api.eval(`const e=document.querySelector(${JSON.stringify(sel)}); if(e.checked!==${on}) e.click()`); await sleep(80) },
     async shot(path) { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(path, Buffer.from(r.data, 'base64')) },

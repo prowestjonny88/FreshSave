@@ -9,6 +9,7 @@ import {
   SEED_RESERVATIONS,
 } from "../data.js";
 import {
+  sellerResponseDeadline,
   collectionDeadline,
   daysUntil,
   lastCollectionDay,
@@ -171,7 +172,7 @@ function seedState() {
         user: "u2",
         type: "resv",
         text: "New reservation request from Nurul Ain A. (sample)",
-        sub: "2 x Milo refill pack · respond within 2 hours",
+        sub: "2 x Milo refill pack · check the response deadline",
         at: now - 30 * 6e4,
         unread: true,
         href: "#/reservations?view=seller&tab=pending",
@@ -368,21 +369,22 @@ function tell(uid, text, sub, href) {
 export function maxQtyFor(l) {
   return avail(l);
 }
-export function reserveError(l, n, buyer = me()) {
+export function reserveError(l, n, buyer = me(), now = Date.now()) {
   if (!l || lifecycle(l) !== "live") return "This listing is no longer available.";
   if (buyer && l.seller === buyer.sellerId) return "You can't reserve your own listing.";
   if (!Number.isInteger(n) || n < 1) return "Choose a quantity of at least 1.";
   const a = avail(l);
   if (n > a)
     return a ? `Only ${plural(a, "unit")} left. Choose ${a} or fewer.` : "All units are reserved.";
-  if (Date.now() > deadlineTs(l) - POLICY.leadMin * 6e4)
+  if (sellerResponseDeadline(snapshot(l).window, now) === null)
     return "The collection window closes too soon to reserve this.";
   return "";
 }
 export function createReservation(l, n, buyer = me()) {
-  const error = reserveError(l, n, buyer);
-  if (error) return { error };
   const now = Date.now();
+  const error = reserveError(l, n, buyer, now);
+  if (error) return { error };
+  const terms = snapshot(l);
   const r = {
     id: uid("r"),
     listingId: l.id,
@@ -393,8 +395,8 @@ export function createReservation(l, n, buyer = me()) {
     ref: rref(),
     pin: rpin(),
     createdAt: now,
-    respondBy: Math.min(now + POLICY.respondH * 36e5, deadlineTs(l)),
-    terms: snapshot(l),
+    respondBy: sellerResponseDeadline(terms.window, now),
+    terms,
     events: [{ at: now, type: "requested" }],
   };
   S.reservations.unshift(r);

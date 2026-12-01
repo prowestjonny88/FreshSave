@@ -14,6 +14,7 @@ import type {
   StockUse,
   Store,
 } from "../domain/model.ts";
+import type { InventoryCounts } from "../domain/inventory.ts";
 
 export interface ViewQuery {
   page: string;
@@ -28,11 +29,13 @@ export interface ViewData {
   session: Session | null;
   inventory: InventoryItem[];
   inventoryTotal?: number;
+  inventoryCounts?: InventoryCounts | null;
   batches: Batch[];
   listings: Listing[];
   stores: Record<string, Store>;
   reservations: Reservation[];
   notifs: Notification[];
+  unreadTotal?: number;
   notificationCounts?: { read: number; unread: number } | null;
   activity: Activity[];
   catalogue: CatalogueItem[];

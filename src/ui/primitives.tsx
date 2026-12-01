@@ -13,7 +13,14 @@ import { Link, useSearchParams } from "react-router";
 import { CATEGORIES, photo, RESCUE_CATS, catLabel } from "../data.js";
 import type { Listing, Notification, Store, UnitLedger } from "../domain/model.ts";
 import type { DateType } from "../domain/time.ts";
-import { DAY, STORE_ZONE, daysUntil, formatDeadline, storeTime } from "../domain/time.ts";
+import {
+  bookingDeadline,
+  DAY,
+  STORE_ZONE,
+  daysUntil,
+  formatDeadline,
+  storeTime,
+} from "../domain/time.ts";
 import type { Result } from "../services/contracts.ts";
 import unavailableImage from "../image-unavailable.svg";
 import { useUI } from "./state.tsx";
@@ -62,6 +69,7 @@ export const initials = (name: string) =>
 
 export function Button({
   act,
+  pending = false,
   className = "btn",
   children,
   onPointerDown,
@@ -69,13 +77,15 @@ export function Button({
   onPointerCancel,
   onPointerLeave,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { act?: string }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { act?: string; pending?: boolean }) {
   return (
     <button
-      className={className}
+      className={className + (pending ? " is-pending" : "")}
       type="button"
       data-act={act}
       {...props}
+      disabled={pending || props.disabled}
+      aria-busy={pending || props["aria-busy"]}
       onPointerDown={(event) => {
         onPointerDown?.(event);
         if (
@@ -99,6 +109,7 @@ export function Button({
         onPointerLeave?.(event);
       }}
     >
+      {pending && <span className="button-spinner" aria-hidden="true" />}
       {children}
     </button>
   );
@@ -497,8 +508,8 @@ export function Confirm({
         </Button>
         <Button
           act="mok"
-          className={"btn " + (danger ? "danger" : "sage") + (busy ? " is-pending" : "")}
-          disabled={busy}
+          className={"btn " + (danger ? "danger" : "sage")}
+          pending={busy}
           onClick={async () => {
             const unlock = lockDialog();
             if (!unlock) return;
@@ -625,7 +636,12 @@ export function Card({
   const { name, photos, price, orig, expiry, expiryType } = listing;
   const cutoff = listing.pickupUntil && listing.pickTo ? listingCutoff(listing) : undefined;
   const now = Date.now();
-  const bookingClosesSoon = !preview && cutoff !== undefined && cutoff > now && cutoff - now <= DAY;
+  const reserveBy = bookingDeadline({
+    from: listing.pickFrom,
+    to: listing.pickTo,
+    until: listing.pickupUntil,
+  });
+  const bookingClosesSoon = !preview && reserveBy >= now && reserveBy - now <= DAY;
   const discount = orig > price && price > 0 ? Math.round((1 - price / orig) * 100) : 0;
   const contents = (
     <>

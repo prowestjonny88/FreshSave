@@ -70,7 +70,9 @@ const cancelled = await read(winnerClient, won)
 assert.equal(cancelled.events.filter(event => event.type === 'cancelled').length, 1)
 console.log('PASS one last-unit winner, request replay, unrelated-account denial, and duplicate cancel')
 
-const seller = await launch({ realClock: true }), buyer = await launch({ realClock: true })
+const width = Number(process.env.E2E_WIDTH) || 1440
+const viewport = { width, height: width < 700 ? 844 : 900, realClock: true }
+const seller = await launch(viewport), buyer = await launch(viewport)
 let published
 try {
   await signIn(seller, sellerEmail, 'Needs your action')
@@ -87,6 +89,9 @@ try {
     ctx.fillStyle = 'black'; ctx.font = '64px Arial';
     ctx.fillText('EXP ' + day + '/' + month + '/' + year, 60, 120);
     ctx.fillText('MFG 01/01/2025', 60, 260);
+    // EAN-13 fixture for catalogue item 9556041610018.
+    const bars = '10101100010111001000010100011010011101001100101010101000011001101110010111001011001101001000101';
+    [...bars].forEach((bar, i) => { if (bar === '1') ctx.fillRect(670 + 4 * i, 142, 4, 76); });
     const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
     const transfer = new DataTransfer();
     transfer.items.add(new File([png], 'test-label.png', { type: 'image/png' }));
@@ -97,6 +102,7 @@ try {
   `)
   await until(buyer, 'Date read from photo', 60_000)
   assert.equal(await buyer.eval("return document.querySelector('#res-expiry').value"), expectedDate)
+  assert.equal(await buyer.eval("return document.querySelector('#res-name').value"), 'Dutch Lady Full Cream Milk 1L')
   await buyer.type('#res-name', 'OCR test label')
   await buyer.type('#res-cat', 'pantry')
   await buyer.eval("document.querySelector('#f-res').requestSubmit()")
@@ -109,7 +115,8 @@ try {
   assert.equal(scanned.data.expiry, expectedDate)
   assert.equal(scanned.data.date_type, 'use-by')
   assert.ok(scanned.data.details.photo)
-  console.log('PASS browser OCR reads expiry before manufacturing, requires confirmation, and saves the label to shared inventory')
+  assert.equal(scanned.data.details.barcode, '9556041610018')
+  console.log('PASS one photo reads the expiry date and barcode, fills the catalogue match, and requires date confirmation')
   await buyer.hash('#/barcode')
   await buyer.type('#bc-code', '9556041610018')
   await buyer.eval("document.querySelector('#f-bc').requestSubmit()")
@@ -125,6 +132,9 @@ try {
   await seller.click('#f-bl details summary')
   await seller.type('#bl-pickFrom', '00:00')
   await seller.type('#bl-pickTo', '23:59')
+  await seller.eval("document.querySelector('#f-bl').requestSubmit()")
+  await until(seller, 'Add at least one product photo.')
+  await seller.attachTestPhoto('#bl-photos')
   await seller.eval("document.querySelector('#f-bl').requestSubmit()")
   await seller.click('[data-act=mok]')
   await until(seller, 'The listing becomes visible to buyers when you confirm the units are set aside.')

@@ -135,6 +135,10 @@ export function validateListing(input: ListingInput, batch?: Batch, existing?: L
   const field = Object.keys(errors)[0] as (keyof typeof errors & string) | undefined;
   if (field) invalid(errors[field] || "Choose a valid collection window.", field);
   if (!model.instr.trim()) invalid("Add pickup instructions for buyers.", "instr");
+  if ((!existing || existing.photos.length > 0) && !model.photos.length)
+    invalid("Add at least one product photo.", "photos");
+  if (model.photos.length > 4 || model.photos.some((photo) => !photo.trim()))
+    invalid("Choose up to four product photos.", "photos");
   if (existing) {
     const ledger = listingLedger(existing, state().reservations);
     const minimum = ledger.held + ledger.handed + ledger.withdrawn;
@@ -387,8 +391,10 @@ export function createDemoServices(): Services {
     },
     undoFood: ({ id }) => {
       const food = ownFood(id),
-        last = food.log.pop();
+        last = food.log.at(-1);
+      if (last?.type === "discarded") invalid("A confirmed discard can’t be undone.");
       if (last) {
+        food.log.pop();
         food.qty += last.n;
         food.status = "active";
         food.closedAt = null;
@@ -496,7 +502,7 @@ export function createDemoServices(): Services {
         orig: Number(controlled.orig.toFixed(2)),
         price: Number(controlled.price.toFixed(2)),
         total: controlled.qty,
-        photos: selectedBatch?.photo ? [selectedBatch.photo] : controlled.photos,
+        photos: controlled.photos,
       };
       store.defaultInstr = values.instr;
       if (existing) {

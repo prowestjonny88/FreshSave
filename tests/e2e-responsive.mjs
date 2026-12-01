@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 const shots = mkdtempSync(join(tmpdir(), 'freshsave-shots-'))
 const PAGES = {
-  individual: ['#/market', '#/dashboard', '#/inventory', '#/scan', '#/barcode', '#/reservations?tab=confirmed', '#/reservation/r6', '#/item/l1', '#/seller/jaya', '#/notifications', '#/impact', '#/profile', '#/about', '#/market?x'],
-  retailer: ['#/dashboard', '#/batches', '#/batch/b6', '#/batch/b7', '#/batch/b7/list', '#/listings', '#/listings?tab=awaiting', '#/sell', '#/basket', '#/basket/l6', '#/reservations', '#/reservation/r2', '#/impact', '#/profile', '#/item/l6'],
+  individual: ['#/market', '#/dashboard', '#/inventory', '#/inventory?st=history', '#/scan', '#/barcode', '#/reservations?tab=confirmed', '#/reservations?tab=completed', '#/reservation/r6', '#/reservation/r5', '#/item/l1', '#/seller/jaya', '#/notifications', '#/impact', '#/profile', '#/about', '#/market?x'],
+  retailer: ['#/dashboard', '#/batches', '#/batch/b6', '#/batch/b7', '#/batch/b7/list', '#/listings', '#/listings?tab=awaiting', '#/sell', '#/basket', '#/basket/l6', '#/reservations', '#/reservations?view=buyer', '#/reservation/r2', '#/reservation/r3', '#/scan', '#/barcode', '#/notifications', '#/impact', '#/profile', '#/about', '#/item/l6'],
 }
 const a11y = `
 const out = []
@@ -18,7 +18,7 @@ if (document.querySelectorAll('h1').length !== 1 && !location.hash.startsWith('#
 return out`
 let issues = []
 for (const role of ['individual', 'retailer']) {
-  for (const w of [1440, 1024, 768, 390, 320]) {
+  for (const w of [1440, 1024, 768, 430, 390, 320]) {
     const b = await session({ width: w, height: w === 320 ? 740 : w === 390 ? 844 : 900 })
     await b.login(role === 'individual' ? 'aisyah@freshsave.my' : 'pakdin@freshsave.my')
     if (w === 1440 || w === 390) {
@@ -43,6 +43,13 @@ for (const role of ['individual', 'retailer']) {
     if (w === 320) {
       ok(await b.eval(`const rect = document.querySelector('button[aria-label="Account menu"]').getBoundingClientRect(); return innerWidth === 320 && rect.right <= 320 && rect.left >= 0`), `${role} @320px: account menu is wholly inside the viewport`)
       if (role === 'retailer') {
+        await b.hash('#/sell')
+        await b.attachTestPhoto('#wz-photos')
+        ok(await b.eval(`
+          const control = document.querySelector('.upl .slot button');
+          const rect = control.getBoundingClientRect();
+          return rect.width >= 44 && rect.height >= 44 && rect.right <= innerWidth;
+        `), 'photo removal has a 44 px target at phone width')
         await b.hash('#/listings?tab=live')
         ok(await b.eval(`const rows = [...document.querySelectorAll('.work-table tbody tr')]; return rows.length > 0 && rows.every(row => { const units = row.querySelector('.units'); const cell = units.closest('td'); return units.getBoundingClientRect().right <= cell.getBoundingClientRect().right + 1 && units.scrollWidth <= units.clientWidth + 1; })`), 'phone listing unit summaries stay inside their cells')
         await b.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 480, deviceScaleFactor: 1, mobile: true })
@@ -128,6 +135,14 @@ for (const role of ['individual', 'retailer']) {
       eq(await b.eval(`return [...document.querySelectorAll('#modal [role=option]')].map(option => option.textContent)`), ['Cheras, Kuala Lumpur'], `@${w}px: typing filters available neighbourhoods`)
       await b.act('setloc', '[data-id=cheras]')
       ok(await b.eval(`return !document.querySelector('#ov').classList.contains('open') && document.activeElement.matches('.locbtn-mobile') && document.querySelector('#locName').textContent === 'Cheras'`), `@${w}px: selecting an area updates the header and restores focus`)
+      await b.hash('#/reservations?tab=closed')
+      ok(await b.eval(`
+        const strip = document.querySelector('.tabs');
+        const row = strip.getBoundingClientRect();
+        const active = strip.querySelector('.tab.on').getBoundingClientRect();
+        return strip.scrollWidth > strip.clientWidth && active.left >= row.left - 1 && active.right <= row.right + 1 &&
+          new Set([...strip.children].map(tab => Math.round(tab.getBoundingClientRect().top))).size === 1;
+      `), `@${w}px: reservation tabs stay on one line and reveal the active tab`)
     }
     ok(b.errors.length === 0, `${role} @${w}px: no JS errors` + (b.errors.length ? ' ' + b.errors[0] : ''))
     await b.close()

@@ -1,11 +1,17 @@
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router/dom";
 import { createAppRouter } from "./App.tsx";
+import { LoadingView } from "./ui/loading.tsx";
 import "./index.css";
 
 document.title = "FreshSave – Track food expiry, rescue sealed surplus";
 const root = createRoot(document.getElementById("root")!);
 const mode = import.meta.env.VITE_FRESHSAVE_MODE || "demo";
+root.render(
+  <main>
+    <LoadingView />
+  </main>,
+);
 
 async function start() {
   if (mode !== "demo" && mode !== "supabase")

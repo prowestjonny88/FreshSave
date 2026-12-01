@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { LOCATIONS } from "../data.js";
+import { inventoryCategories } from "../domain/inventory.ts";
 import type { CatalogueItem, InventoryItem, Session } from "../domain/model.ts";
 import {
   emptyView,
@@ -111,6 +112,16 @@ export async function createSupabaseServices(url: string, key: string): Promise<
     const auth = await client.auth.getSession();
     if (auth.error) throw auth.error;
     if (!auth.data.session) return emptyView();
+    const inventoryOptions =
+      query.page === "inventory"
+        ? {
+            item: query.params?.get("item"),
+            inventoryStatus: query.params?.get("st") || "active",
+            inventoryCategories: inventoryCategories.find(
+              (group) => group.categories[0] === query.params?.get("cat"),
+            )?.categories,
+          }
+        : {};
     const { data, error } = await client.rpc("freshsave_view", {
       page: query.page,
       options: {
@@ -125,6 +136,7 @@ export async function createSupabaseServices(url: string, key: string): Promise<
         sort: query.params?.get("sort"),
         offset: Math.min(100_000, Math.max(0, Math.trunc(query.offset || 0))),
         area,
+        ...inventoryOptions,
       },
     });
     if (error) throw error;
@@ -145,6 +157,7 @@ export async function createSupabaseServices(url: string, key: string): Promise<
     }
     const selected = query.page === "inventory" ? query.params?.get("item") : null;
     if (
+      !view.inventoryCounts &&
       selected &&
       /^[0-9a-f-]{36}$/i.test(selected) &&
       !view.inventory.some((item) => item.id === selected)

@@ -1,4 +1,4 @@
-import { daysUntil, formatDeadline } from "./time.ts";
+import { daysUntil, formatDeadline, sellerResponseDeadline } from "./time.ts";
 import { listingStatus } from "./model.ts";
 import type { ViewData } from "../services/contracts.ts";
 import { LOCATIONS } from "../data.js";
@@ -19,11 +19,15 @@ export function distanceTo(data: ViewData, seller: string) {
     : Infinity;
 }
 
-export function browse(data: ViewData, search: string, distance: number | "all") {
+export function browse(data: ViewData, search: string, distance: number | "all", now = Date.now()) {
   return data.listings
     .filter((item) => {
       if (
-        listingStatus(item, data.reservations) !== "live" ||
+        listingStatus(item, data.reservations, now) !== "live" ||
+        sellerResponseDeadline(
+          { from: item.pickFrom, to: item.pickTo, until: item.pickupUntil },
+          now,
+        ) === null ||
         (distance !== "all" && distanceTo(data, item.seller) > distance)
       )
         return false;
@@ -112,7 +116,7 @@ export function needsToday(data: ViewData) {
     if (pending.length)
       add(
         `${pending.length} request waiting for a seller`,
-        "Sellers have 2 hours to respond",
+        "Sellers respond during pickup hours",
         "/reservations?tab=pending",
       );
   }

@@ -132,9 +132,11 @@ function Header() {
           label: "My food",
           icon: "box",
           test: /^\/(inventory|scan|barcode)(\/|$)/,
-          badge: data.inventory.filter(
-            (i) => i.status === "active" && daysUntil(i.expiry, Date.now()) <= 1,
-          ).length,
+          badge:
+            data.inventoryCounts?.d3 ??
+            data.inventory.filter(
+              (i) => i.status === "active" && daysUntil(i.expiry, Date.now()) <= 1,
+            ).length,
         },
         {
           to: "/market",
@@ -167,7 +169,7 @@ function Header() {
         </Link>
       );
     });
-  const unread = data.notifs.filter((n) => n.unread).length,
+  const unread = data.unreadTotal ?? data.notifs.filter((n) => n.unread).length,
     name = retailer ? store.name : user.name;
   function link(to: string, label: string) {
     return (
@@ -344,7 +346,7 @@ function Header() {
 }
 
 function Shell() {
-  const { data, routeStatus } = useUI(),
+  const { data, routeStatus, routePending } = useUI(),
     location = useLocation(),
     main = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -381,8 +383,19 @@ function Shell() {
         Skip to main content
       </a>
       <Header key={data.session.user.id} />
-      <main id="main" tabIndex={-1} data-page={location.pathname.split("/")[1]} ref={main}>
-        {routeStatus || <Outlet />}
+      <main
+        id="main"
+        tabIndex={-1}
+        data-page={location.pathname.split("/")[1]}
+        aria-busy={routePending || undefined}
+        ref={main}
+      >
+        {routePending && <div className="route-progress" aria-hidden="true" />}
+        {routeStatus || (
+          <div className="route-enter" key={location.pathname}>
+            <Outlet />
+          </div>
+        )}
       </main>
     </div>
   );

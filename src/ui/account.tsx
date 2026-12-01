@@ -692,7 +692,7 @@ export function ProfilePage() {
           )}
           <div className="wnav">
             <span />
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" pending={busy}>
               Save changes
             </Button>
           </div>
@@ -937,7 +937,7 @@ export function About() {
         <h2>How a reservation works</h2>
         <ol className="plainlist">
           <li>Request the units. The agreed details are recorded.</li>
-          <li>The seller responds within two hours.</li>
+          <li>The seller has up to two hours during pickup hours to respond.</li>
           <li>Collect during shop hours within the agreed deadline.</li>
           <li>Show the pickup code and pay in person.</li>
         </ol>

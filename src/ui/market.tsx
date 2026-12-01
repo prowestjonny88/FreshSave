@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from "reac
 import { CATEGORIES, catLabel, LOCATIONS, RESCUE_CATS } from "../data.js";
 import { listingLedger } from "../domain/model.ts";
 import { areaOf, browse, distanceTo, listingStatus } from "../domain/selectors.ts";
-import { daysUntil, POLICY } from "../domain/time.ts";
+import { daysUntil, sellerResponseDeadline } from "../domain/time.ts";
 import {
   Avatar,
   Button,
@@ -32,6 +32,7 @@ export function MarketSearch() {
   const [text, setText] = useState(""),
     [open, setOpen] = useState(false);
   const [matches, setMatches] = useState<ViewData>();
+  const [locationError, setLocationError] = useState("");
   const searchBox = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const locationRequest = useRef(0);
@@ -52,16 +53,24 @@ export function MarketSearch() {
       return;
     }
     const request = ++locationRequest.current;
+    setLocationError("");
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       async ({ coords }) => {
         if (request !== locationRequest.current) return;
         const distance = (area: (typeof LOCATIONS)[number]) =>
+          111.2 *
           Math.hypot(
             area.ll[0] - coords.latitude,
             (area.ll[1] - coords.longitude) * Math.cos((coords.latitude * Math.PI) / 180),
           );
         const closest = LOCATIONS.reduce((a, b) => (distance(a) <= distance(b) ? a : b));
+        // The available neighborhoods represent an approximate, local pilot area.
+        if (distance(closest) > 10) {
+          setLocating(false);
+          setLocationError("You’re outside our current coverage. Choose an area to browse.");
+          return;
+        }
         const result = await run("area", { id: closest.id });
         if (request !== locationRequest.current) return;
         setLocating(false);
@@ -78,6 +87,7 @@ export function MarketSearch() {
   function cancelLocationRequest() {
     locationRequest.current++;
     setLocating(false);
+    setLocationError("");
   }
   useEffect(() => setText(query), [query]);
   useEffect(() => {
@@ -232,7 +242,7 @@ export function MarketSearch() {
           <Button
             className="hbtn locate-btn"
             act="use-location"
-            disabled={locating}
+            pending={locating}
             onClick={useMyLocation}
           >
             {locating ? "Locating…" : "Use my location"}
@@ -253,6 +263,11 @@ export function MarketSearch() {
             ))}
           </Select>
         </div>
+        {locationError && (
+          <p className="market-location-note" role="status">
+            {locationError}
+          </p>
+        )}
       </div>
     </div>
   );
@@ -404,7 +419,7 @@ export function Market() {
                   <b>2</b>
                   <div>
                     <h3>Seller accepts</h3>
-                    <p>Within 2 hours.</p>
+                    <p>During the seller’s pickup hours.</p>
                   </div>
                 </li>
                 <li>
@@ -591,7 +606,15 @@ export function Item() {
     own = listing.seller === data.session?.user.sellerId;
   const ledger = listingLedger(listing, data.reservations);
   const live = listingStatus(listing, data.reservations) === "live";
-  const tooLate = Date.now() > listingCutoff(listing) - POLICY.leadMin * 60_000;
+  const respondBy = sellerResponseDeadline(
+    {
+      from: listing.pickFrom,
+      to: listing.pickTo,
+      until: listing.pickupUntil,
+    },
+    Date.now(),
+  );
+  const tooLate = respondBy === null;
   const imgs = listing.photos;
   const related = browse(data, "", "all").filter((item) => item.id !== listing.id);
   const moreFromSeller = related.filter((item) => item.seller === listing.seller).slice(0, 4);
@@ -628,7 +651,7 @@ export function Item() {
     navigate("?chat=" + listing.seller);
   };
   function reserve() {
-    if (!listing) return;
+    if (!listing || respondBy === null) return;
     const requestId = crypto.randomUUID();
     dialog(
       <Confirm
@@ -646,11 +669,14 @@ export function Item() {
           <dd>{rm(listing.price * count)} · paid in person</dd>
           <dt>Listing cutoff</dt>
           <dd>{formatDeadline(listingCutoff(listing))}</dd>
+          <dt>Seller responds by</dt>
+          <dd>{formatDeadline(respondBy)}</dd>
         </dl>
         <p>
-          Your request holds the selected units. The seller has two hours to respond. If accepted,
-          you’ll get a 4-digit pickup code and your own pickup deadline, which may be earlier than
-          the listing cutoff. The agreed price and pickup details are locked for this reservation.
+          Your request holds the selected units. Response time counts during pickup hours. If
+          accepted, you’ll get a 4-digit pickup code and your own pickup deadline, which may be
+          earlier than the listing cutoff. The agreed price and pickup details are locked for this
+          reservation.
         </p>
         <div className="pickup-safety">
           <div>
@@ -757,7 +783,7 @@ export function Item() {
                 <b>{rm(listing.price * count)}</b>
               </div>
               {tooLate && (
-                <Note danger>The collection window closes too soon to reserve this.</Note>
+                <Note danger>Booking has closed. Existing pickups can still go ahead.</Note>
               )}
               <Button act="reserve" className="btn block sage" disabled={tooLate} onClick={reserve}>
                 Reserve

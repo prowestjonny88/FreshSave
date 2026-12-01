@@ -51,7 +51,7 @@ import {
   units,
 } from "./primitives.tsx";
 import { useUI } from "./state.tsx";
-import { draftFor, FoodForm, readPhoto } from "./tracking.tsx";
+import { draftFor, FoodForm, PhotoPicker, readPhoto } from "./tracking.tsx";
 
 const activeStatuses = ["awaiting", "live", "reserved", "ended"];
 const statusLabel: Record<string, string> = {
@@ -135,7 +135,7 @@ export function Stock() {
       )}
       {rows.length ? (
         <div className="tblwrap">
-          <table className="tbl work-table">
+          <table className="tbl work-table stock-table">
             <thead>
               <tr>
                 <th>Product</th>
@@ -148,34 +148,42 @@ export function Stock() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((b) => (
-                <tr key={b.id}>
-                  <ProductCell item={b} to={"/batch/" + b.id} />
-                  <td data-l="Date on pack">
-                    <DateBadge expiry={b.expiry} type={b.expiryType} />
-                  </td>
-                  <td data-l="Received">{b.qty}</td>
-                  {tab !== "check" && (
-                    <td data-l="Status">
-                      <Badge>
-                        {tab === "listed"
-                          ? "On Rescue"
-                          : b.verify === "dismissed"
-                            ? "Sold out – dismissed"
-                            : "Finished"}
-                      </Badge>
+              {rows.map((b) => {
+                const days = daysUntil(b.expiry, Date.now());
+                return (
+                  <tr
+                    key={b.id}
+                    data-date-tone={
+                      days < 0 ? "past" : days === 0 ? "today" : days <= 5 ? "soon" : "later"
+                    }
+                  >
+                    <ProductCell item={b} to={"/batch/" + b.id} />
+                    <td data-l="Date on pack">
+                      <DateBadge expiry={b.expiry} type={b.expiryType} />
                     </td>
-                  )}
-                  <td className="act-c" data-l="">
-                    <Link
-                      className={"btn sm" + (tab === "check" ? "" : " sec")}
-                      to={"/batch/" + b.id}
-                    >
-                      {tab === "check" ? "Count shelf" : "View"}
-                    </Link>
-                  </td>
-                </tr>
-              ))}
+                    <td data-l="Received">{b.qty}</td>
+                    {tab !== "check" && (
+                      <td data-l="Status">
+                        <Badge>
+                          {tab === "listed"
+                            ? "On Rescue"
+                            : b.verify === "dismissed"
+                              ? "Sold out – dismissed"
+                              : "Finished"}
+                        </Badge>
+                      </td>
+                    )}
+                    <td className="act-c" data-l="">
+                      <Link
+                        className={"btn sm" + (tab === "check" ? "" : " sec")}
+                        to={"/batch/" + b.id}
+                      >
+                        {tab === "check" ? "Count shelf" : "View"}
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -584,10 +592,6 @@ export function Listings() {
       />
       <ListingTable listings={mine.filter((l) => group(l) === tab)} />
       <PageNavigation />
-      <p className="hintline">
-        <Link to="/basket">Clearance Basket overview</Link> ·{" "}
-        <Link to="/market">View marketplace as a buyer</Link>
-      </p>
     </>
   );
 }
@@ -810,6 +814,8 @@ function ListingEditor({
     [error, setError] = useState<{ message: string; field?: string }>();
   const formRef = useFormErrorFocus(error);
   const [busy, setBusy] = useState(false);
+  const [photoFilename, setPhotoFilename] = useState<string | null>(null);
+  const photoRequired = !existing || existing.photos.length > 0;
   const [draft, setDraft] = useState<Draft>(() => ({
     name: existing?.name || from?.name || batch?.name || "",
     cat: existing?.cat || from?.cat || batch?.cat || "",
@@ -870,6 +876,7 @@ function ListingEditor({
         "c2",
         "c3",
         "extra",
+        "photos",
       ].includes(errorField) ||
       (batch && errorField === "expiry"));
   const todayValue = today();
@@ -877,6 +884,23 @@ function ListingEditor({
     setDraft((current) => ({ ...current, [key]: value }));
     setError(undefined);
   };
+  async function addPhotos(files: File[]) {
+    setPhotoFilename(files.length === 1 ? files[0].name : "");
+    setError(undefined);
+    try {
+      const photos = await Promise.all(
+        files.slice(0, 4 - draft.photos.length).map((file) => readPhoto(file)),
+      );
+      setDraft((current) => ({ ...current, photos: [...current.photos, ...photos].slice(0, 4) }));
+    } catch {
+      setError({
+        field: "photos",
+        message: "Couldn’t read the selected photos. Choose another image.",
+      });
+    } finally {
+      setPhotoFilename(null);
+    }
+  }
   function updateDate(date: string, dateType: DateType) {
     setDraft((current) => ({
       ...current,
@@ -957,6 +981,8 @@ function ListingEditor({
       )
         return fail("You already have a live listing of this product with this date.", "expiry");
     }
+    if ((part === 0 || batch || part === 3) && photoRequired && !draft.photos.length)
+      return fail("Add at least one product photo.", "photos");
     return true;
   }
   const payload = () => ({
@@ -974,12 +1000,15 @@ function ListingEditor({
     if (result.ok) {
       if (existing) notify("Listing updated – reservations keep their agreed terms");
       navigate(existing ? "/listings" : "/basket/" + result.value + "?new=1");
-    } else setError(result.error);
+    } else {
+      if (!batch && result.error.field === "photos") setStep(0);
+      setError(result.error);
+    }
     return result;
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || !validate(step)) return;
+    if (busy || photoFilename !== null || !validate(step)) return;
     if (batch) {
       dialog(
         <Confirm title="Review counted units" action="Create listing" submit={publish}>
@@ -1044,25 +1073,48 @@ function ListingEditor({
       </Field>
     );
   };
-  const quickPrices = (
-    <div className="pills">
-      <span className="mute sm">Quick price:</span>
-      {[30, 50, 70].map((value) => (
-        <Button
-          key={value}
-          className="pill"
-          act={prefix + "disc"}
-          data-p={value}
-          onClick={() =>
-            +draft.orig > 0
-              ? set("price", (Math.round(+draft.orig * (1 - value / 100) * 10) / 10).toFixed(2))
-              : notify("Enter the original price first")
-          }
-        >
-          -{value}%
-        </Button>
-      ))}
-    </div>
+  const photoId = prefix + "-photos";
+  const photoError = errorField === "photos" ? error?.message : undefined;
+  const listingPhotos = (
+    <Field
+      id={photoId}
+      label={photoRequired ? "Product photos (required)" : "Product photos"}
+      hint="Add up to four photos of the actual product."
+      error={photoError}
+    >
+      <div className="upl">
+        {draft.photos.map((src, i) => (
+          <div className="slot" key={i}>
+            <Picture src={src} alt={`Product photo ${i + 1}`} />
+            <Button
+              className="x"
+              aria-label={`Remove photo ${i + 1}`}
+              onClick={() =>
+                set(
+                  "photos",
+                  draft.photos.filter((_, index) => index !== i),
+                )
+              }
+            >
+              ×
+            </Button>
+          </div>
+        ))}
+        {draft.photos.length < 4 && (
+          <PhotoPicker
+            id={photoId}
+            label="Add product photos"
+            busyLabel="Opening photos…"
+            filename={photoFilename}
+            disabled={photoFilename !== null}
+            multiple
+            invalid={!!photoError}
+            describedBy={photoId + "-hint" + (photoError ? " " + photoId + "-error" : "")}
+            onPick={addPhotos}
+          />
+        )}
+      </div>
+    </Field>
   );
   const pricing = (
     <>
@@ -1070,7 +1122,6 @@ function ListingEditor({
         {input("orig", "Original price (RM)", "number")}
         {input("price", "Rescue price (RM)", "number")}
       </div>
-      {quickPrices}
       <div className="calc">
         <b>Discount</b>
         <b>
@@ -1083,6 +1134,11 @@ function ListingEditor({
   );
   const declarations = (
     <>
+      <p className="hint">
+        Rescue accepts sealed, labelled packaged food stored at room temperature. Chilled, frozen,
+        raw, unlabelled, cooked leftovers, baby formula, supplements and damaged packs aren’t
+        eligible.
+      </p>
       <Field
         id={prefix + "-pack"}
         label="Food type and storage"
@@ -1097,13 +1153,6 @@ function ListingEditor({
           <option value="">Select…</option>
           <optgroup label="Accepted in the pilot">
             {ELIGIBILITY.filter((x) => x.ok).map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.label}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Not accepted in the pilot">
-            {ELIGIBILITY.filter((x) => !x.ok).map((x) => (
               <option key={x.id} value={x.id}>
                 {x.label}
               </option>
@@ -1159,9 +1208,9 @@ function ListingEditor({
         {input("pickFrom", "Open from", "time")}
         {input("pickTo", "Collect until", "time")}
       </div>
-      <div className="fixed">
-        <b>{store.name}</b> · {store.area}
-      </div>
+      <p className="hint">
+        <strong>Pickup location</strong> · {store.name}, {store.area}
+      </p>
       <Field
         id={prefix + "-instr"}
         label="Pickup instructions"
@@ -1277,6 +1326,7 @@ function ListingEditor({
               {pricing}
               <h2>Food rules</h2>
               {declarations}
+              {listingPhotos}
               <Disclosure
                 title={
                   <>
@@ -1314,49 +1364,7 @@ function ListingEditor({
                   Buyers currently hold units, so the product details and date are locked.
                 </Note>
               )}
-              <Field id="wz-photos" label="Product photos (up to 4)">
-                <div className="upl">
-                  {draft.photos.map((src, i) => (
-                    <div className="slot" key={i}>
-                      <Picture src={src} alt={"Upload " + (i + 1)} />
-                      <Button
-                        className="x"
-                        aria-label="Remove image"
-                        onClick={() =>
-                          set(
-                            "photos",
-                            draft.photos.filter((_, index) => index !== i),
-                          )
-                        }
-                      >
-                        ×
-                      </Button>
-                    </div>
-                  ))}
-                  {draft.photos.length < 4 && (
-                    <input
-                      type="file"
-                      multiple
-                      id="wz-photos"
-                      accept="image/*"
-                      onChange={async (event) => {
-                        const files = [...(event.target.files || [])].slice(
-                          0,
-                          4 - draft.photos.length,
-                        );
-                        try {
-                          set("photos", [
-                            ...draft.photos,
-                            ...(await Promise.all(files.map(readPhoto))),
-                          ]);
-                        } catch {
-                          notify("Could not read that photo");
-                        }
-                      }}
-                    />
-                  )}
-                </div>
-              </Field>
+              {listingPhotos}
               {input("name", "Product name")}
               <Field
                 id="wz-cat"
@@ -1416,7 +1424,7 @@ function ListingEditor({
             </>
           ) : step === 2 ? (
             <>
-              <h2>Date and collection</h2>
+              <h2>Printed date</h2>
               <DateTypeFields
                 prefix={prefix}
                 value={type}
@@ -1447,6 +1455,7 @@ function ListingEditor({
                 The printed date is legible and matches the date and type I entered
               </Check>
               {errorField === "c3" && errorSummary}
+              <h3>Collection</h3>
               {dateField}
               <Disclosure
                 title="Hours, location and instructions"
@@ -1472,8 +1481,8 @@ function ListingEditor({
               </div>
               {!existing && (
                 <Note danger>
-                  After creating the listing, set the counted units aside in your Clearance Basket
-                  and confirm to make it visible to buyers.
+                  <strong>Before you publish.</strong> After creating the listing, set the counted
+                  units aside in your Clearance Basket and confirm to make it visible to buyers.
                 </Note>
               )}
             </>
@@ -1496,14 +1505,16 @@ function ListingEditor({
                 Cancel
               </Link>
             )}
-            <Button type="submit" disabled={busy}>
-              {batch
-                ? "Preview listing"
-                : step < 3
-                  ? "Continue"
-                  : existing
-                    ? "Save changes"
-                    : "Create listing"}
+            <Button type="submit" pending={busy} disabled={photoFilename !== null}>
+              {busy
+                ? "Saving listing…"
+                : batch
+                  ? "Preview listing"
+                  : step < 3
+                    ? "Continue"
+                    : existing
+                      ? "Save changes"
+                      : "Create listing"}
             </Button>
           </div>
         </form>

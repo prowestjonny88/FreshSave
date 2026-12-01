@@ -11,6 +11,10 @@ await b.eval(`navigator.geolocation.getCurrentPosition = (success) => success({ 
 await b.act('use-location')
 const currentArea = () => b.eval(`return document.querySelector('#market-area').value`)
 eq(await currentArea(), 'Mont Kiara', 'Use my location maps coordinates to an approximate neighbourhood')
+await b.eval(`navigator.geolocation.getCurrentPosition = (success) => success({ coords: { latitude: 1.55, longitude: 110.36 } });`)
+await b.act('use-location')
+ok((await b.text('.market-location-note')).includes('outside our current coverage'), 'location outside the pilot gets a coverage message')
+eq(await currentArea(), 'Mont Kiara', 'an out-of-area fix does not change the chosen neighbourhood')
 await b.eval(`navigator.geolocation.getCurrentPosition = (_, failure) => failure({ code: 1 });`)
 await b.act('use-location')
 ok((await b.toastText()).includes('Choose your area manually'), 'denied location points to the manual fallback')
@@ -121,15 +125,28 @@ await b.eval(`
   const key = 'freshsave-app-v2';
   const state = JSON.parse(localStorage.getItem(key));
   const offer = state.listings.find(listing => listing.id === 'l3');
-  offer.pickupUntil = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
-  offer.pickTo = '21:00';
+  offer.pickupUntil = new Date(Date.now() + 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
+  offer.pickTo = '12:15'; // The browser fixture clock starts at noon. Booking closes tomorrow at 11:45.
   localStorage.setItem(key, JSON.stringify(state));
 `)
 await b.reload()
 await b.hash('#/market?browse=1')
 const urgentCard = '#results .card[href="#/item/l3"]'
-eq(await b.text(urgentCard + ' .im .card-booking-soon'), 'Booking closes within 24 hours', 'an offer closing soon has a visible badge above its details')
+eq(await b.text(urgentCard + ' .im .card-booking-soon'), 'Booking closes within 24 hours', 'urgency uses the booking deadline even when the pickup window ends more than 24 hours away')
 ok(await b.has('#results .card[href="#/item/l1"]') && !(await b.has('#results .card[href="#/item/l1"] .card-booking-soon')), 'an offer with a later cutoff has no urgency badge')
+await b.eval(`
+  const key = 'freshsave-app-v2';
+  const state = JSON.parse(localStorage.getItem(key));
+  const offer = state.listings.find(listing => listing.id === 'l3');
+  offer.pickupUntil = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
+  offer.pickTo = '12:25';
+  localStorage.setItem(key, JSON.stringify(state));
+`)
+await b.reload()
+await b.hash('#/market?browse=1')
+ok(!(await b.has(urgentCard)), 'offers leave marketplace results once booking closes, even while pickup stays open')
+await b.hash('#/item/l3')
+ok((await b.text('#main')).includes('Booking has closed. Existing pickups can still go ahead.') && await b.has('[data-act=reserve]:disabled'), 'a direct link explains the booking closure and disables Reserve')
 console.log('JS errors:', b.errors.length ? b.errors : 'none')
 ok(b.errors.length === 0, 'no JavaScript errors during buyer journey')
 await b.close(); process.exit(done() ? 1 : 0)

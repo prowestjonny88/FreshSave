@@ -15,7 +15,9 @@ pnpm dev --host 127.0.0.1
 
 Open [FreshSave](http://127.0.0.1:8443/). The standalone demo is the default, including in Figma Make. Its two sample accounts and records are stored in the browser. The login page has shortcuts for both accounts.
 
-**Add food** and **Add stock** can read a date-label photo in the browser. Check the suggested date and date type against the pack before saving. The camera and upload options sit alongside the deterministic sample scans and manual entry. Barcode lookup also supports camera input, with typed entry as a fallback. Optional device reminders require browser permission and work while FreshSave is open.
+**Add food** and **Add stock** can read the printed date and any visible barcode from the same pack photo. FreshSave looks up the barcode in its catalogue and asks you to check the suggested date and type against the pack before saving. Upload, manual entry, and standalone barcode lookup are available. Sample scans are available in demo mode. Optional device reminders require browser permission and work while FreshSave is open.
+
+New Rescue listings require at least one product photo, including listings created from Stock. Sellers get up to two hours during published pickup hours to respond. The response deadline leaves 30 minutes before the final pickup cutoff, and the buyer gets a separate collection deadline after acceptance.
 
 ## Run the shared local app
 
@@ -24,7 +26,7 @@ Open [FreshSave](http://127.0.0.1:8443/). The standalone demo is the default, in
 3. Copy `.env.example` to `.env.local` and set `VITE_FRESHSAVE_MODE=supabase`. Set `VITE_SUPABASE_PUBLISHABLE_KEY` to the local publishable key from `pnpm exec supabase status`. Keep administrative keys out of Vite environment variables.
 4. Run `pnpm dev --host 127.0.0.1` and open FreshSave in two independent browser profiles. Sign into one with `retailer@freshsave.test` and the other with `buyer@freshsave.test`. The test password is `demo1234` for both.
 
-The retailer has an unchecked **Test Sealed Crackers** batch. Open **Stock**, offer counted units, and confirm the move to the Clearance Basket. The buyer can then reserve the listing and see their pickup code after the retailer accepts. The retailer can enter the code to record handover. These accounts and fixtures are for local testing.
+The retailer has an unchecked **Test Sealed Crackers** batch. Open **Stock**, enter the shelf count, add a test product photo, and confirm the move to the Clearance Basket. The buyer can then reserve the listing and see their pickup code after the retailer accepts. The retailer can enter the code to record handover. These accounts and fixtures are for local testing.
 
 Run `pnpm db:reset` to rebuild the local database from the migrations and seed. This clears the current FreshSave database. Run `pnpm exec supabase stop --project-id freshsave-local` to stop this project.
 
