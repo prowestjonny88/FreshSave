@@ -1,4 +1,3 @@
-import { noPayments, testRolloutNotice } from "./ui/test-rollout.ts";
 import {
   useEffect,
   useLayoutEffect,
@@ -384,7 +383,6 @@ function Shell() {
         Skip to main content
       </a>
       <Header key={data.session.user.id} />
-      {noPayments && <p className="bg-amber-50 px-4 py-2 text-center text-sm text-amber-950">{testRolloutNotice}</p>}
       <main
         id="main"
         tabIndex={-1}

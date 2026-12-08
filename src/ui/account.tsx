@@ -907,9 +907,7 @@ export function About() {
               [
                 "Pickup",
                 "Code-checked",
-                noPayments
-                  ? "The seller records handover using the buyer’s pickup code. No payment is needed."
-                  : "The seller records handover using the buyer’s pickup code. Pay in person.",
+                "Pay the seller in person at pickup. The seller records handover using your pickup code.",
               ],
               [
                 "Activity",
@@ -960,10 +958,9 @@ export function About() {
           <li>Request the units. The agreed details are recorded.</li>
           <li>The seller has up to two hours during pickup hours to respond.</li>
           <li>Collect during shop hours within the agreed deadline.</li>
-          <li>{noPayments ? "Show the pickup code. No payment is needed." : "Show the pickup code and pay in person."}</li>
+          <li>Show your pickup code and pay the seller in person.</li>
         </ol>
       </section>
     </div>
   );
 }
-import { noPayments } from "./test-rollout.ts";

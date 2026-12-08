@@ -64,9 +64,7 @@ const statusLabel: Record<string, string> = {
   removed: "Removed",
 };
 const defaultInstructions =
-  noPayments
-    ? "Ask at the cashier for the FreshSave Clearance Basket and show your pickup code. No payment is needed."
-    : "Ask at the cashier for the FreshSave Clearance Basket and show your pickup code. Pay at the counter.";
+  "Ask at the cashier for the FreshSave Clearance Basket and show your pickup code. Pay at the counter.";
 const today = () => storeDay(Date.now());
 
 const batchStock = (data: ViewData, batch: Batch, excluding?: string) =>
@@ -1528,4 +1526,3 @@ function ListingEditor({
     </>
   );
 }
-import { noPayments } from "./test-rollout.ts";

@@ -177,7 +177,7 @@ function Handover({ r }: { r: Reservation }) {
             aria-describedby={checkError && !paid ? "ho-checks-error" : undefined}
             onChange={(event) => setPaid(event.target.checked)}
           >
-            {noPayments ? "I completed this test handover without taking payment" : `I received ${rm(r.terms.price * r.qty)} in person`}
+            I received {rm(r.terms.price * r.qty)} in person
           </Check>
           {checkError && (
             <p id="ho-checks-error" className="formerr" role="alert">
@@ -457,7 +457,7 @@ export function ReservationList() {
             ? "Manage customers’ reservations from your store."
             : retailer
               ? "View food you reserved from other stores."
-              : noPayments ? "Test reservations to collect. No payment is needed." : "Reserved food to collect. Pay the seller in person."
+              : "Reserved food to collect. Pay the seller in person."
         }
       />
       {retailer && (
@@ -621,7 +621,7 @@ export function ReservationDetail() {
       : r.status === "confirmed"
         ? seller
           ? "Collect by " + formatDeadline(r.collectBy)
-          : noPayments ? "No payment is needed for this test pickup." : "Pay in person at pickup."
+          : "Pay in person at pickup."
         : r.status === "completed"
           ? r.disputed
             ? "The buyer reported a problem."
@@ -647,7 +647,7 @@ export function ReservationDetail() {
         <dt>Instructions</dt>
         <dd>{t.instr}</dd>
         <dt>Payment</dt>
-        <dd>{noPayments ? "No payment for this test pickup." : "In person at pickup."}</dd>
+        <dd>Pay the seller in person at pickup.</dd>
       </dl>
     </>
   );
@@ -740,7 +740,7 @@ export function ReservationDetail() {
             </dd>
             <dt>Total</dt>
             <dd>
-              <b>{rm(r.qty * t.price)}</b> · {noPayments ? "test price" : "pay in person"}
+              <b>{rm(r.qty * t.price)}</b> · pay in person
             </dd>
             <dt>Status</dt>
             <dd>
@@ -800,4 +800,3 @@ export function ReservationDetail() {
     </div>
   );
 }
-import { noPayments } from "./test-rollout.ts";
