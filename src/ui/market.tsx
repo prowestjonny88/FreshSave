@@ -666,7 +666,7 @@ export function Item() {
       >
         <dl className="deflist tight">
           <dt>Total</dt>
-          <dd>{rm(listing.price * count)} · paid in person</dd>
+          <dd>{rm(listing.price * count)} · {noPayments ? "test price" : "paid in person"}</dd>
           <dt>Listing cutoff</dt>
           <dd>{formatDeadline(listingCutoff(listing))}</dd>
           <dt>Seller responds by</dt>
@@ -779,7 +779,7 @@ export function Item() {
                 </div>
               </div>
               <div className="total">
-                <span>Total · pay in person</span>
+                <span>{noPayments ? "Example total · no payment" : "Total · pay in person"}</span>
                 <b>{rm(listing.price * count)}</b>
               </div>
               {tooLate && (
@@ -1089,3 +1089,4 @@ export function Inbox({ sellerId, close }: { sellerId: string; close: () => void
     </dialog>
   );
 }
+import { noPayments } from "./test-rollout.ts";

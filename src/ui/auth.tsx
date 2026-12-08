@@ -5,6 +5,7 @@ import { LOCATIONS, photo } from "../data.js";
 import type { Role } from "../domain/model.ts";
 import { Avatar, Button, Check, Field, Note } from "./primitives.tsx";
 import { useUI } from "./state.tsx";
+import { noPayments, testRolloutNotice } from "./test-rollout.ts";
 
 const submitLabels = {
   login: { ready: "Log in", busy: "Logging in…" },
@@ -134,7 +135,7 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
             </li>
             <li>
               <span>
-                <b>Rescue</b> – reserve sealed surplus, collect and pay in person
+                <b>Rescue</b> – {noPayments ? "try reserving sealed surplus for pickup" : "reserve sealed surplus, collect and pay in person"}
               </span>
             </li>
           </ul>
@@ -143,6 +144,7 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
       </aside>
       <section className="auth-main">
         <div className="auth-card">
+          {noPayments && <p className="protonote">{testRolloutNotice}</p>}
           {mode === "demo" && (
             <div className="protonote">
               <span>
