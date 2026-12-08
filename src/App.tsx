@@ -367,7 +367,7 @@ function Shell() {
           </div>
         </div>
       );
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" replace state={{ next: location.pathname + location.search }} />;
   }
   return (
     <div className="app" id="app">

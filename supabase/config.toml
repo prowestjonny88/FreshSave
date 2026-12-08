@@ -48,5 +48,8 @@ enable_confirmations = false
 [edge_runtime]
 enabled = false
 
+[functions.send-web-push]
+verify_jwt = false
+
 [analytics]
 enabled = false

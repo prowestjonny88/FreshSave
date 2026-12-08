@@ -1,7 +1,7 @@
 /**
  * Device alerts for the 7/3/1-day reminders. The adapters already create in-app reminder
  * notifications at each threshold; this bridge shows each new one once as a browser/system
- * notification (Web Notification API – swap for FCM when Firebase credentials are available).
+ * notification while the standalone demo is open.
  */
 import type { Notification as AppNotification } from "../domain/model.ts";
 

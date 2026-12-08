@@ -147,6 +147,7 @@ export function forbidden(): never {
 
 export interface Services {
   mode: "demo" | "supabase";
+  push?: import("./push.ts").PushSettings;
   read(query: ViewQuery): Promise<ViewData>;
   run<K extends keyof Commands>(
     name: K,

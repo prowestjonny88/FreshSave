@@ -15,6 +15,7 @@ import {
   type ViewQuery,
 } from "./contracts.ts";
 import { supabaseEndpoint } from "./supabase-config.ts";
+import { disablePush, type PushSettings } from "./push.ts";
 
 const codes: Record<string, Failure> = {
   FS001: "invalid",
@@ -99,6 +100,21 @@ export async function createSupabaseServices(url: string, key: string): Promise<
   const pathByUrl = new Map<string, string>();
   const signedByPath = new Map<string, { url: string; expires: number }>();
   const bucket = client.storage.from("food-photos");
+  const push: PushSettings = {
+    async enabled(endpoint) {
+      const { data, error } = await client.rpc("freshsave_push_enabled", { address: endpoint });
+      if (error) throw translate(error);
+      return data === true;
+    },
+    async save(subscription) {
+      const { error } = await client.rpc("freshsave_enable_push", { subscription });
+      if (error) throw translate(error);
+    },
+    async remove(endpoint) {
+      const { error } = await client.rpc("freshsave_disable_push", { address: endpoint });
+      if (error) throw translate(error);
+    },
+  };
 
   async function rpc(action: string, input: unknown) {
     const { data, error } = await client.rpc("freshsave_command", { action, input: input ?? {} });
@@ -252,6 +268,7 @@ export async function createSupabaseServices(url: string, key: string): Promise<
           return await loadedSession();
         }
         case "logout": {
+          await disablePush(push).catch(() => undefined);
           const { error } = await client.auth.signOut({ scope: "local" });
           if (error) throw error;
           sessionStorage.removeItem("freshsave-shared-tab");
@@ -421,6 +438,7 @@ export async function createSupabaseServices(url: string, key: string): Promise<
 
   return {
     mode: "supabase",
+    push,
     async read(query) {
       try {
         const data = await view(query);

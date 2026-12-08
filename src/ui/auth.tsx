@@ -36,6 +36,10 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
     [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const demoRecovery = page === "forgot" && mode === "demo";
+  const next = location.state?.next;
+  const returnTo = page === "login" && typeof next === "string" &&
+    /^\/(?:notifications|inventory(?:\?item=[\w-]+)?|(?:batch|reservation)\/[\w-]+)$/.test(next)
+    ? next : undefined;
   const linkStatus = page === "login" ? new URLSearchParams(location.search).get("link") : null;
   const linkError =
     linkStatus === "invalid"
@@ -45,10 +49,10 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
         : "";
   useEffect(() => {
     if (!data.session || busy) return;
-    const destination =
-      page === "register" || data.session.user.role === "retailer" ? "/dashboard" : "/market";
+    const destination = returnTo ||
+      (page === "register" || data.session.user.role === "retailer" ? "/dashboard" : "/market");
     navigate(destination, { replace: true });
-  }, [data.session?.user.id, busy, navigate, page]);
+  }, [data.session?.user.id, busy, navigate, page, returnTo]);
   useEffect(() => {
     setError("");
     setSent(false);
@@ -59,7 +63,7 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
     setError("");
     const result = await run("login", { email, password, keep });
     if (result.ok)
-      navigate(result.value.user.role === "retailer" ? "/dashboard" : "/market", { replace: true });
+      navigate(returnTo || (result.value.user.role === "retailer" ? "/dashboard" : "/market"), { replace: true });
     else setError(result.error.message);
     setBusy(false);
   }

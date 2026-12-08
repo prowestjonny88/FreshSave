@@ -34,6 +34,8 @@ Run `pnpm db:reset` to rebuild the local database from the migrations and seed. 
 
 Use a separate Supabase project and a protected Vercel preview. See [the staging runbook](docs/staging.md) for Auth settings, test accounts, and the release checks.
 
+See [Web Push setup](docs/web-push.md) to enable background device alerts in Supabase mode.
+
 ## How the code is organized
 
 - `src/App.tsx` defines hash routes and role-specific navigation. React screens live in `src/ui`.

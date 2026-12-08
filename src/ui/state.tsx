@@ -19,6 +19,7 @@ interface Settings {
 export interface UI extends Settings {
   data: ViewData;
   mode: Services["mode"];
+  push?: Services["push"];
   routeStatus: ReactNode;
   routePending: boolean;
   run: Services["run"];
@@ -92,7 +93,7 @@ export function Provider({ services, children }: { services: Services; children:
         if (active) {
           setView({ key, distance, data });
           setFailure(undefined);
-          if (data.session)
+          if (data.session && services.mode === "demo")
             showDeviceReminders(`${services.mode}.${data.session.user.id}`, data.notifs);
         }
       })
@@ -235,6 +236,7 @@ export function Provider({ services, children }: { services: Services; children:
       value={{
         data: view.data,
         mode: services.mode,
+        push: services.push,
         routeStatus,
         routePending,
         distance,

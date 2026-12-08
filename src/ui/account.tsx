@@ -24,6 +24,7 @@ import {
   units,
 } from "./primitives.tsx";
 import { useUI } from "./state.tsx";
+import { PushAlerts } from "./push-alerts.tsx";
 import {
   alertsEnabled,
   deviceAlertChange,
@@ -304,7 +305,7 @@ export function Dashboard() {
 }
 
 export function Notifications() {
-  const { data, run, notify } = useUI(),
+  const { data, run, notify, mode } = useUI(),
     navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState("all");
@@ -398,8 +399,12 @@ export function Notifications() {
       )}
       <p className="hintline">
         <span>
-          Date reminders appear here when they’re due. Supported browsers can also show device
-          alerts while FreshSave is open.
+          Date reminders appear here when they’re due.{" "}
+          {mode === "demo" ? (
+            <>Supported browsers can also show device alerts while FreshSave is open.</>
+          ) : (
+            <>Manage push alerts in <Link to="/profile">Profile &amp; settings</Link>.</>
+          )}
         </span>
       </p>
       <div className="tabs" ref={tabs}>
@@ -623,7 +628,7 @@ const preferenceLabels: [keyof Preferences, string][] = [
 ];
 
 export function ProfilePage() {
-  const { data, run, notify, dialog, mode } = useUI(),
+  const { data, run, notify, dialog, mode, push } = useUI(),
     navigate = useNavigate(),
     session = data.session!;
   const { user, store } = session,
@@ -699,10 +704,16 @@ export function ProfilePage() {
         </form>
         <section className="form settings-notifications">
           <h2>Notifications</h2>
-          <p className="mute sm">
-            No push, SMS or email is sent. Device alerts require browser permission.
-          </p>
-          <DeviceAlerts key={user.id} />
+          {mode === "demo" ? (
+            <>
+              <p className="mute sm">
+                No push, SMS or email is sent. Device alerts require browser permission.
+              </p>
+              <DeviceAlerts key={user.id} />
+            </>
+          ) : push ? (
+            <PushAlerts key={user.id} settings={push} />
+          ) : null}
           {preferenceLabels
             .filter(([key]) => key !== "stock" || retailer)
             .map(([key, text]) => (
@@ -883,7 +894,9 @@ export function About() {
               [
                 "Reminders",
                 "In-app + device",
-                "Optional browser alerts work while FreshSave is open.",
+                mode === "demo"
+                  ? "Optional browser alerts work while FreshSave is open."
+                  : "Opt in to push alerts on a supported device.",
               ],
               [
                 "Pickup",
