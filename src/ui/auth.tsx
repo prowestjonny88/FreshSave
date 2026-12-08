@@ -35,6 +35,7 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
   const [role, setRole] = useState<Role>("individual"),
     [error, setError] = useState(""),
     [sent, setSent] = useState(false);
+  const [emailError, setEmailError] = useState("");
   const [busy, setBusy] = useState(false);
   const demoRecovery = page === "forgot" && mode === "demo";
   const next = location.state?.next;
@@ -56,6 +57,7 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
   }, [data.session?.user.id, busy, navigate, page, returnTo]);
   useEffect(() => {
     setError("");
+    setEmailError("");
     setSent(false);
   }, [location.pathname]);
 
@@ -72,9 +74,11 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget),
       get = (name: string) => String(fields.get(name) || "");
-    const email = get("email");
+    const email = get("email").trim();
     if (!/^\S+@\S+\.\S+$/.test(email)) {
-      setError("Enter a valid email address.");
+      setError("");
+      setEmailError(email ? "Enter a valid email address." : "Enter your email address.");
+      event.currentTarget.querySelector<HTMLInputElement>("#a-email")?.focus();
       return;
     }
     if (page === "login") {
@@ -240,8 +244,14 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
                   {role === "retailer" && field("store", "Store name")}
                 </>
               )}
-              {field("email", "Email", "email")}
-              {page !== "forgot" && field("pw", "Password", "password")}
+              <Field id="a-email" label="Email" error={emailError}>
+                <input id="a-email" name="email" type="email" autoComplete="email" autoCapitalize="none" onChange={() => setEmailError("")} />
+              </Field>
+              {page !== "forgot" && (
+                <Field id="a-pw" label="Password">
+                  <input id="a-pw" name="pw" type="password" autoComplete={page === "register" ? "new-password" : "current-password"} />
+                </Field>
+              )}
               {page === "login" && (
                 <div className="auth-row">
                   <Check name="keep" defaultChecked>
@@ -292,9 +302,11 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
                   {error || linkError}
                 </div>
               )}
-              <Button pending={busy} type="submit" className="btn block">
-                {submitLabels[page][busy ? "busy" : "ready"]}
-              </Button>
+              <div className="form-actions">
+                <Button pending={busy} type="submit" className="btn block">
+                  {submitLabels[page][busy ? "busy" : "ready"]}
+                </Button>
+              </div>
             </form>
           )}
           <p className="auth-alt">

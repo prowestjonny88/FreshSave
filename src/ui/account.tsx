@@ -762,13 +762,13 @@ export function ProfilePage() {
               {field("pf-cur", "cur", "Current password", "", "password")}
               {field("pf-npw", "npw", "New password", "", "password")}
               {passError && (
-                <p className="hot" role="alert">
+                <p className="formerr" role="alert">
                   {passError}
                 </p>
               )}
-              <Button className="btn sec" type="submit">
-                Change password
-              </Button>
+              <div className="form-actions">
+                <Button className="btn sec" type="submit">Change password</Button>
+              </div>
             </form>
           </Disclosure>
           <div className="wnav">
@@ -826,6 +826,7 @@ export function Recover() {
   const { run } = useUI(),
     navigate = useNavigate(),
     [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
   return (
     <div className="wrap py-8">
       <Heading title="Choose a new password" />
@@ -833,8 +834,11 @@ export function Recover() {
         className="form max-w-lg"
         onSubmit={async (event) => {
           event.preventDefault();
+          if (saving) return;
           const password = String(new FormData(event.currentTarget).get("password") || "");
-          const result = await run("changePassword", { current: "", password });
+          setSaving(true);
+          setError("");
+          const result = await run("changePassword", { current: "", password }).finally(() => setSaving(false));
           if (result.ok) navigate("/dashboard", { replace: true });
           else setError(result.error.message);
         }}
@@ -843,11 +847,13 @@ export function Recover() {
           <input id="reset-password" name="password" type="password" autoComplete="new-password" />
         </Field>
         {error && (
-          <p role="alert" className="hot">
+          <p role="alert" className="formerr">
             {error}
           </p>
         )}
-        <Button type="submit">Save password</Button>
+        <div className="form-actions">
+          <Button type="submit" pending={saving}>{saving ? "Saving…" : "Save password"}</Button>
+        </div>
       </form>
     </div>
   );

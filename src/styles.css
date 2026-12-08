@@ -340,6 +340,7 @@ a.card:hover{border-color:var(--green);box-shadow:0 4px 16px #2329230d}
 .rm input{padding-left:42px!important}
 .sel{height:38px;border:1px solid var(--line2);border-radius:var(--r);padding:0 10px;background:#fff}
 .formerr{background:var(--red-l);color:var(--red);border-radius:var(--r);padding:9px 13px;margin-top:14px;font-size:13px}
+.form-actions{margin-top:var(--spacing-fields)}
 .wnav{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:26px;padding-top:20px;border-top:1px solid var(--line);flex-wrap:wrap}
 .calc{background:var(--yel-l);border-radius:var(--r);padding:13px 15px;display:flex;justify-content:space-between;align-items:center;margin-top:16px}
 .calc b{font-size:24px;color:var(--coral-d)}
@@ -491,7 +492,7 @@ a.stat.warn,.stat.warn{background:var(--yel-l)}.stat.warn b{color:var(--yel-d)}
 .auth-main{display:flex;align-items:center;justify-content:center;padding:40px 24px;background:#fff}
 .auth-card{width:100%;max-width:430px}
 .auth-card h1{margin-bottom:4px;font-size:32px}
-.auth-row{display:flex;justify-content:space-between;align-items:center;margin:14px 0 20px}
+.auth-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 12px;margin-top:14px}
 .auth-alt{text-align:center;margin-top:20px;color:var(--mute)}
 .demo{margin-top:28px;border-top:1px solid var(--line);padding-top:20px}
 .demo h2{font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin-bottom:10px}
