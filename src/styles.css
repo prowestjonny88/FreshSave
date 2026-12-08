@@ -341,6 +341,7 @@ a.card:hover{border-color:var(--green);box-shadow:0 4px 16px #2329230d}
 .sel{height:38px;border:1px solid var(--line2);border-radius:var(--r);padding:0 10px;background:#fff}
 .formerr{background:var(--red-l);color:var(--red);border-radius:var(--r);padding:9px 13px;margin-top:14px;font-size:13px}
 .form-actions{margin-top:var(--spacing-fields)}
+.form-actions>.btn{min-height:44px}
 .wnav{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:26px;padding-top:20px;border-top:1px solid var(--line);flex-wrap:wrap}
 .calc{background:var(--yel-l);border-radius:var(--r);padding:13px 15px;display:flex;justify-content:space-between;align-items:center;margin-top:16px}
 .calc b{font-size:24px;color:var(--coral-d)}
