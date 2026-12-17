@@ -46,34 +46,31 @@ export function browse(data: ViewData, search: string, distance: number | "all",
 export function needsToday(data: ViewData) {
   const user = data.session?.user;
   if (!user) return [];
-  const seller = user.role === "retailer";
-  const relevant = data.reservations.filter((r) =>
-    seller ? r.terms.sellerId === user.sellerId : r.buyerId === user.id,
-  );
-  const pending = relevant
-    .filter((r) => r.status === "pending")
+  const retailer = user.role === "retailer";
+  const sales = data.reservations.filter((r) => r.terms.sellerId === user.sellerId);
+  const purchases = data.reservations.filter((r) => r.buyerId === user.id);
+  const pendingSales = sales.filter((r) => r.status === "pending")
     .sort((a, b) => a.respondBy - b.respondBy);
-  const ready = relevant
-    .filter((r) => r.status === "confirmed")
+  const readySales = sales.filter((r) => r.status === "confirmed")
     .sort((a, b) => a.collectBy - b.collectBy);
   const actions: { title: string; detail: string; to: string; tone: string }[] = [];
   const add = (title: string, detail: string, to: string, tone = "warn") =>
     actions.push({ title, detail, to, tone });
-  if (seller && pending.length)
+  if (pendingSales.length)
     add(
-      `${pending.length} request${pending.length === 1 ? "" : "s"} to accept or decline`,
-      "Respond by " + formatDeadline(pending[0].respondBy),
+      `${pendingSales.length} request${pendingSales.length === 1 ? "" : "s"} to accept or decline`,
+      "Respond by " + formatDeadline(pendingSales[0].respondBy),
       "/reservations?view=seller&tab=pending",
       "hot",
     );
-  if (ready.length)
+  if (readySales.length)
     add(
-      seller ? `${ready.length} pickup waiting for handover` : "Collect " + ready[0].terms.name,
-      "Pickup deadline: " + formatDeadline(ready[0].collectBy),
-      seller ? "/reservations?view=seller&tab=confirmed" : "/reservation/" + ready[0].id,
+      `${readySales.length} pickup waiting for handover`,
+      "Pickup deadline: " + formatDeadline(readySales[0].collectBy),
+      "/reservations?view=seller&tab=confirmed",
       "hot",
     );
-  if (seller) {
+  if (retailer || data.session?.store.pickupReady) {
     const listings = data.listings.filter((l) => l.seller === user.sellerId);
     const ended = listings.filter((l) => listingStatus(l, data.reservations) === "ended");
     const waiting = listings.filter((l) => listingStatus(l, data.reservations) === "awaiting");
@@ -82,19 +79,24 @@ export function needsToday(data: ViewData) {
     );
     if (ended.length)
       add(
-        `${ended.length} listing ended with units still in the basket`,
+        retailer ? `${ended.length} listing ended with units still in the basket` : `${ended.length} listing ended with units left`,
         "Review remaining units and close the listing",
         "/listings?tab=ended",
       );
     if (waiting.length)
       add(
         `${waiting.length} listing not visible yet`,
-        "Confirm the move to the Clearance Basket",
+        retailer ? "Confirm the move to the Clearance Basket" : "Confirm the food is set aside for pickup",
         "/basket",
       );
     if (counts.length)
       add(`${counts.length} batches need a shelf count`, counts[0].name, "/batches");
-  } else {
+  }
+  if (!retailer) {
+    const next = purchases.filter((r) => r.status === "confirmed").sort((a, b) => a.collectBy - b.collectBy)[0];
+    const pending = purchases.filter((r) => r.status === "pending");
+    if (next && next.status === "confirmed")
+      add("Collect " + next.terms.name, "Pickup deadline: " + formatDeadline(next.collectBy), "/reservation/" + next.id, "hot");
     const past = data.inventory.filter(
       (i) => i.status === "active" && daysUntil(i.expiry, Date.now()) < 0,
     );

@@ -78,6 +78,7 @@ try {
   await signIn(seller, sellerEmail, 'Needs your action')
   await signIn(buyer, buyerEmail, 'Find food')
   await buyer.hash('#/scan')
+  if (await buyer.has('.scan-options summary')) await buyer.click('.scan-options summary')
   await waitForControl(buyer, '#label-photo')
   const expectedDate = await buyer.eval(`
     const date = new Date(Date.now() + 10 * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });

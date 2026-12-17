@@ -15,6 +15,7 @@ import type {
   Store,
 } from "../domain/model.ts";
 import type { InventoryCounts } from "../domain/inventory.ts";
+import type { OcrDate } from "../domain/ocr-date.ts";
 
 export interface ViewQuery {
   page: string;
@@ -90,6 +91,7 @@ export interface Commands {
   resetPassword: Command<{ email: string }>;
   changePassword: Command<{ current: string; password: string }>;
   profile: Command<{ name: string; email: string; loc: string; store: string; address: string }>;
+  sellerPickup: Command<{ name: string; address: string }>;
   preferences: Command<Partial<Preferences>>;
   hideOnboarding: Command<undefined>;
   resetDemo: Command<undefined>;
@@ -148,6 +150,7 @@ export function forbidden(): never {
 export interface Services {
   mode: "demo" | "supabase";
   push?: import("./push.ts").PushSettings;
+  readLabel?: (image: string, signal?: AbortSignal) => Promise<OcrDate>;
   read(query: ViewQuery): Promise<ViewData>;
   run<K extends keyof Commands>(
     name: K,

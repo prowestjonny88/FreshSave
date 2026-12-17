@@ -100,7 +100,7 @@ export function Camera(props: CameraProps) {
             {error === "Camera access blocked" &&
               "Allow camera access in your browser’s site settings to use it. "}
             {kind === "photo"
-              ? "Upload a label photo or enter the date by hand."
+              ? "Upload a date photo or enter the date by hand."
               : "Enter the barcode number below."}
           </span>
         </div>
@@ -111,7 +111,7 @@ export function Camera(props: CameraProps) {
             : "Fit the barcode inside the guide. It scans automatically."}
         </p>
       ) : null}
-      {captureError && <p className="formerr" role="alert">Couldn’t capture the label. Hold the pack steady and try again.</p>}
+      {captureError && <p className="formerr" role="alert">Couldn’t take the photo. Hold the pack steady and try again.</p>}
       <div className="row-acts">
         <Button className="btn sec" onClick={close}>
           Close camera
@@ -125,7 +125,7 @@ export function Camera(props: CameraProps) {
               else setCaptureError(true);
             }}
           >
-            Read pack photo
+            Read date
           </Button>
         )}
       </div>

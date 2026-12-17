@@ -20,6 +20,7 @@ export interface UI extends Settings {
   data: ViewData;
   mode: Services["mode"];
   push?: Services["push"];
+  readLabel?: Services["readLabel"];
   routeStatus: ReactNode;
   routePending: boolean;
   run: Services["run"];
@@ -237,6 +238,7 @@ export function Provider({ services, children }: { services: Services; children:
         data: view.data,
         mode: services.mode,
         push: services.push,
+        readLabel: services.readLabel,
         routeStatus,
         routePending,
         distance,

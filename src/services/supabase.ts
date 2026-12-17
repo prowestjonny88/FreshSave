@@ -1,5 +1,6 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, FunctionsHttpError } from "@supabase/supabase-js";
 import { LOCATIONS } from "../data.js";
+import type { OcrDate } from "../domain/ocr-date.ts";
 import { inventoryCategories } from "../domain/inventory.ts";
 import type { CatalogueItem, InventoryItem, Session } from "../domain/model.ts";
 import {
@@ -100,6 +101,26 @@ export async function createSupabaseServices(url: string, key: string): Promise<
   const pathByUrl = new Map<string, string>();
   const signedByPath = new Map<string, { url: string; expires: number }>();
   const bucket = client.storage.from("food-photos");
+  const readLabel: Services["readLabel"] = import.meta.env.VITE_GEMINI_LABEL_SCAN === "true"
+    ? async (image, signal) => {
+        const input = /^data:(image\/(?:png|jpeg));base64,(.+)$/.exec(image);
+        if (!input) throw new Error("Choose a JPEG or PNG photo, or enter the date by hand.");
+        const photo = new Blob([Uint8Array.from(atob(input[2]), (char) => char.charCodeAt(0))], { type: input[1] });
+        if (photo.size > 2 * 1024 * 1024)
+          throw new Error("That photo is too large. Try a closer photo or enter the date by hand.");
+        const { data, error } = await client.functions.invoke<OcrDate>("extract-label-date", {
+          body: photo,
+          headers: { "Content-Type": photo.type },
+          signal,
+          timeout: 32_000,
+        });
+        if (error instanceof FunctionsHttpError && error.context.status === 429)
+          throw new Error("Photo scanning has reached its usage limit. Enter the date by hand or try again later.");
+        if (error || !data)
+          throw new Error("Photo scanning is temporarily unavailable. Try again or enter the date by hand.");
+        return data;
+      }
+    : undefined;
   const push: PushSettings = {
     async enabled(endpoint) {
       const { data, error } = await client.rpc("freshsave_push_enabled", { address: endpoint });
@@ -116,8 +137,8 @@ export async function createSupabaseServices(url: string, key: string): Promise<
     },
   };
 
-  async function rpc(action: string, input: unknown) {
-    const { data, error } = await client.rpc("freshsave_command", { action, input: input ?? {} });
+  async function rpc(action: string, input: unknown, endpoint = "freshsave_command") {
+    const { data, error } = await client.rpc(endpoint, { action, input: input ?? {} });
     if (error) throw error;
     if (data && typeof data === "object" && "error" in data)
       throw new RequestError(data.error as Failure, String(data.message));
@@ -284,8 +305,9 @@ export async function createSupabaseServices(url: string, key: string): Promise<
             !LOCATIONS.some((location) => location.id === fields.loc)
           )
             invalid("Enter a name, an area and a password with at least 8 characters.");
-          if (fields.role !== "individual")
-            throw new RequestError("forbidden", "Retailer accounts are set up by FreshSave.");
+          const store = fields.store.trim(), address = fields.address.trim();
+          if (fields.role === "retailer" && (store.length < 2 || store.length > 100 || address.length < 8 || address.length > 300))
+            invalid("Enter the store name and full pickup address.");
           keep = true;
           sessionStorage.removeItem("freshsave-shared-tab");
           const { data, error } = await client.auth.signUp({
@@ -293,7 +315,10 @@ export async function createSupabaseServices(url: string, key: string): Promise<
             password: fields.password,
             options: {
               emailRedirectTo: location.origin + location.pathname,
-              data: { freshsave_profile: { name: fields.name.trim(), loc: fields.loc } },
+              data: {
+                freshsave_profile: { name: fields.name.trim(), loc: fields.loc },
+                ...(fields.role === "retailer" && { freshsave_retailer_application: { store, address } }),
+              },
             },
           });
           if (error) throw error;
@@ -400,8 +425,12 @@ export async function createSupabaseServices(url: string, key: string): Promise<
           const listing = input as Commands["offerBatch"]["input"];
           const photos: string[] = [];
           for (const src of listing.photos) photos.push(await uploadPhoto(src, uploaded));
-          return await rpc(name, { ...listing, photos });
+          return await rpc(name, { ...listing, photos }, "freshsave_seller_command");
         }
+        case "sellerPickup":
+        case "moveListing":
+        case "closeListing":
+          return await rpc(name, input, "freshsave_seller_command");
         case "resetDemo":
         case "openThread":
         case "sendMessage":
@@ -439,6 +468,7 @@ export async function createSupabaseServices(url: string, key: string): Promise<
   return {
     mode: "supabase",
     push,
+    readLabel,
     async read(query) {
       try {
         const data = await view(query);

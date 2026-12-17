@@ -421,8 +421,9 @@ export function ReservationList() {
     [params] = useSearchParams(),
     user = data.session?.user;
   const retailer = user?.role === "retailer";
-  const side = retailer && params.get("view") !== "buyer" ? "seller" : "buyer";
-  const seller = side === "seller";
+  const hasListings = retailer || data.session?.store.pickupReady === true;
+  const seller = hasListings && (params.get("view") === "seller" || (retailer && !params.has("view")));
+  const side = seller ? "seller" : "buyer";
   const rows = data.reservations.filter((r) =>
     seller ? r.terms.sellerId === user?.sellerId : r.buyerId === user?.id,
   );
@@ -451,16 +452,16 @@ export function ReservationList() {
     <>
       <Heading
         group={seller ? "Rescue" : undefined}
-        title={seller ? "Customer orders" : retailer ? "My own orders" : "My reservations"}
+        title={seller ? "Customer orders" : hasListings ? "My own orders" : "My reservations"}
         sub={
           seller
-            ? "Manage customers’ reservations from your store."
-            : retailer
-              ? "View food you reserved from other stores."
+            ? "Manage pickup reservations for your listings."
+            : hasListings
+              ? "View food you reserved from other sellers."
               : "Reserved food to collect. Pay the seller in person."
         }
       />
-      {retailer && (
+      {hasListings && (
         <div className="seg">
           <Link className={seller ? "on" : ""} to="/reservations?view=seller&tab=pending">
             Customer orders

@@ -388,6 +388,7 @@ function ListingAction({
   primary?: boolean;
 }) {
   const { dialog, run, data } = useUI();
+  const retailer = data.session?.user.role === "retailer";
   const expired = pastCollectionDate(l.expiry, l.expiryType, Date.now());
   const actionLabel =
     action === "move"
@@ -408,7 +409,9 @@ function ListingAction({
         dialog(
           <Confirm
             title={
-              action === "move" ? "Are the units in your Clearance Basket?" : actionLabel + "?"
+              action === "move"
+                ? retailer ? "Are the units in your Clearance Basket?" : "Have you set the food aside for pickup?"
+                : actionLabel + "?"
             }
             action={
               action === "move"
@@ -420,7 +423,9 @@ function ListingAction({
           >
             <p>
               {action === "move"
-                ? "Confirm the units are in your Clearance Basket. Publishing makes them available for reservation."
+                ? retailer
+                  ? "Confirm the units are in your Clearance Basket. Publishing makes them available for reservation."
+                  : "Publishing makes the food available for buyers to reserve."
                 : expired
                   ? "Remove expired units from sale and close this listing."
                   : "Return the remaining units to normal stock and close this listing."}
@@ -529,7 +534,7 @@ function ListingTable({ listings, basket }: { listings: Listing[]; basket?: bool
                       <Menu>
                         {edit && <Link to={"/sell/" + l.id}>Edit listing</Link>}
                         <Link to="/reservations?view=seller">Reservations</Link>
-                        <Link to={"/basket/" + l.id}>Clearance Basket</Link>
+                        <Link to={"/basket/" + l.id}>{data.session?.user.role === "retailer" ? "Clearance Basket" : "Pickup stock"}</Link>
                         {edit && state !== "ended" && <ListingAction l={l} action="withdraw" />}
                       </Menu>
                     )}
@@ -570,11 +575,14 @@ export function Listings() {
       <Heading
         title="Listings"
         group="Rescue"
-        sub={data.session?.store.name}
+        sub={data.session?.user.role === "retailer" ? data.session.store.name : "Manage the food you offer for pickup."}
         action={
-          <Link className="btn" to="/sell">
-            New listing
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {data.session?.user.role === "individual" && data.session.store.pickupReady && (
+              <Link className="btn sec" to="/sell?pickup=1">Edit pickup location</Link>
+            )}
+            <Link className="btn" to="/sell">New listing</Link>
+          </div>
         }
       />
       <Tabs
@@ -600,6 +608,8 @@ export function Basket() {
   const { data } = useUI(),
     { id } = useParams(),
     [params] = useSearchParams();
+  const retailer = data.session?.user.role === "retailer";
+  const title = retailer ? "Clearance Basket" : "Pickup stock";
   const mine = data.listings.filter(
     (l) => l.seller === data.session?.store.id && l.status !== "removed",
   );
@@ -607,8 +617,8 @@ export function Basket() {
     return (
       <>
         <Heading
-          title="Clearance Basket"
-          sub="The physical shelf where listed units wait apart from regular stock."
+          title={title}
+          sub={retailer ? "The physical shelf where listed units wait apart from regular stock." : "Food you’ve set aside for pickup."}
           group="Rescue"
         />
         <ListingTable listings={mine} basket />
@@ -619,7 +629,7 @@ export function Basket() {
     return (
       <Empty title="Listing not found">
         <Link className="btn" to="/basket">
-          Clearance Basket
+          {title}
         </Link>
       </Empty>
     );
@@ -629,7 +639,7 @@ export function Basket() {
   return (
     <div className="confirm">
       <div className="crumbs">
-        <Link to="/basket">Clearance Basket</Link> › {l.name}
+        <Link to="/basket">{title}</Link> › {l.name}
       </div>
       {params.has("new") && (
         <div className="okbar">
@@ -647,10 +657,10 @@ export function Basket() {
           <div>
             <h1>
               {state === "awaiting"
-                ? `Set aside ${units(ledger.avail)} in your Clearance Basket.`
+                ? retailer ? `Set aside ${units(ledger.avail)} in your Clearance Basket.` : `Set aside ${units(ledger.avail)} for pickup.`
                 : state === "ended"
                   ? "The collection window has ended."
-                  : "Clearance Basket details"}
+                  : title + " details"}
             </h1>
             {state === "awaiting" && (
               <p>The listing becomes visible to buyers when you confirm the units are set aside.</p>
@@ -694,7 +704,7 @@ export function Basket() {
             <dd>
               <Badge>{statusLabel[state]}</Badge>
             </dd>
-            {l.batchId && (
+            {retailer && l.batchId && (
               <>
                 <dt>From batch</dt>
                 <dd>
@@ -742,17 +752,8 @@ export function ListingPage({ fromBatch = false }: { fromBatch?: boolean }) {
   const { data } = useUI(),
     { id } = useParams(),
     [params] = useSearchParams();
-  if (data.session?.user.role !== "retailer")
-    return (
-      <>
-        <Heading title="Listing food" group="Rescue" />
-        <Empty title="Listing is for participating retailers in this pilot">
-          <Link className="btn" to="/inventory">
-            My food
-          </Link>
-        </Empty>
-      </>
-    );
+  if (data.session?.user.role === "individual" && (!data.session.store.pickupReady || params.has("pickup")))
+    return <SellerPickup editing={params.has("pickup")} />;
   const existing =
     !fromBatch && id
       ? data.listings.find(
@@ -790,6 +791,47 @@ export function ListingPage({ fromBatch = false }: { fromBatch?: boolean }) {
       batch={batch}
       from={from}
     />
+  );
+}
+
+function SellerPickup({ editing }: { editing: boolean }) {
+  const { data, run } = useUI();
+  const navigate = useNavigate();
+  const store = data.session!.store;
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <>
+      <Heading title="Pickup location" sub="Other users can see the seller name and pickup address you enter here." />
+      <form
+        className="box task-form"
+        id="seller-pickup"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (saving) return;
+          const fields = new FormData(event.currentTarget);
+          const name = String(fields.get("name") || "").trim();
+          const address = String(fields.get("address") || "").trim();
+          setSaving(true);
+          setError("");
+          const result = await run("sellerPickup", { name, address }).finally(() => setSaving(false));
+          if (!result.ok) setError(result.error.message);
+          else if (editing) navigate("/listings", { replace: true });
+        }}
+      >
+        <Field id="seller-name" label="Seller name">
+          <input id="seller-name" name="name" required minLength={2} maxLength={100} defaultValue={store.pickupReady ? store.name : ""} />
+        </Field>
+        <Field id="seller-address" label="Public pickup address" hint="Choose a meeting point in your preferred area.">
+          <input id="seller-address" name="address" required minLength={8} maxLength={300} defaultValue={store.pickupReady ? store.area : ""} />
+        </Field>
+        {error && <p className="formerr" role="alert">{error}</p>}
+        <div className="form-actions">
+          <Link className="btn sec" to="/listings">Cancel</Link>
+          <Button pending={saving} type="submit">{editing ? "Save pickup location" : "Continue to listing"}</Button>
+        </div>
+      </form>
+    </>
   );
 }
 

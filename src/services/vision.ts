@@ -43,14 +43,15 @@ export async function readExpiry(
 
     await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
     const sparse = await read(image);
-    if (!guided || sparse.detection !== "failed") return sparse;
+    if (sparse.detection !== "failed") return sparse;
 
-    // Reflections and the edges of the label can stop the block reader from finding any lines.
+    // Uploads can include a small label in a wide photo. A camera capture is already cropped to the guide.
     const picture = new Image();
     picture.src = image;
     await picture.decode();
-    const width = picture.naturalWidth * 0.8;
-    const height = picture.naturalHeight * 0.8;
+    const crop = guided ? 0.8 : 0.5;
+    const width = picture.naturalWidth * crop;
+    const height = picture.naturalHeight * crop;
     const scale = Math.min(2, 1600 / Math.max(width, height));
     const inset = document.createElement("canvas");
     inset.width = Math.max(1, Math.round(width * scale));

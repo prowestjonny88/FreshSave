@@ -61,13 +61,13 @@ function retailer() {
 
 function ownBatch(id: string): Batch {
   const batch = records.batch(id);
-  if (!batch || batch.owner !== retailer().user.id) return forbidden();
+  if (!batch || batch.owner !== actor().id) return forbidden();
   return batch;
 }
 
 function ownListing(id: string): Listing {
   const listing = records.listing(id);
-  if (!listing || listing.seller !== retailer().store.id) return forbidden();
+  if (!listing || listing.seller !== actor().sellerId) return forbidden();
   return listing;
 }
 
@@ -422,13 +422,23 @@ export function createDemoServices(): Services {
       state().catalogue = [item, ...state().catalogue.filter((entry) => entry.barcode !== barcode)];
       return item;
     },
+    sellerPickup: ({ name, address }) => {
+      const { user, store } = requiredSession();
+      if (user.role !== "individual") return forbidden();
+      if (name.trim().length < 2 || name.trim().length > 100 || address.trim().length < 8 || address.trim().length > 300)
+        invalid("Enter a seller name and a public pickup address.");
+      const area = LOCATIONS.find((area) => area.id === user.loc)!;
+      Object.assign(store, { name: name.trim(), area: address.trim(), x: area.x, y: area.y, pickupReady: true });
+    },
     dismissBatch: ({ id }) => {
+      retailer();
       const batch = ownBatch(id);
       if (batch.verify !== "unverified") invalid("Only unchecked stock can be dismissed.");
       Object.assign(batch, { verify: "dismissed", counted: 0, verifiedAt: Date.now() });
       core.logAct("ban", `Dismissed batch ${batch.name} as sold out`);
     },
     recountBatch: ({ id }) => {
+      retailer();
       const batch = ownBatch(id);
       if (
         core.batchState(batch) !== "closed" ||
@@ -438,7 +448,10 @@ export function createDemoServices(): Services {
       batch.verify = "unverified";
     },
     offerBatch: (input) => {
-      const { user, store } = retailer();
+      const { user, store } = requiredSession();
+      if (user.role === "individual" && input.batchId) return forbidden();
+      if (user.role === "individual" && !store.pickupReady)
+        invalid("Set up your public pickup location first.");
       const existing = input.id ? ownListing(input.id) : undefined;
       const selectedBatch = input.batchId && !existing ? ownBatch(input.batchId) : undefined;
       const batch = existing?.batchId ? ownBatch(existing.batchId) : selectedBatch;

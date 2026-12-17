@@ -291,6 +291,7 @@ function Header() {
                     <small className="mute">{user.email}</small>
                   </div>
                   {link("/profile", "Profile & settings")}
+                  {!retailer && link("/listings", "My listings")}
                   {retailer && (
                     <>
                       {link("/impact", "Your activity")}
@@ -438,23 +439,9 @@ export const createAppRouter = (services: Services) =>
             { path: "/seller/:id", element: <Seller /> },
             { path: "/reservations", element: <ReservationList /> },
             { path: "/reservation/:id", element: <ReservationDetail /> },
-            {
-              path: "/listings",
-              element: (
-                <RoleRoute role="retailer">
-                  <Listings />
-                </RoleRoute>
-              ),
-            },
+            { path: "/listings", element: <Listings /> },
             { path: "/sell/:id?", element: <ListingPage /> },
-            {
-              path: "/basket/:id?",
-              element: (
-                <RoleRoute role="retailer">
-                  <Basket />
-                </RoleRoute>
-              ),
-            },
+            { path: "/basket/:id?", element: <Basket /> },
             {
               path: "/batches",
               element: (

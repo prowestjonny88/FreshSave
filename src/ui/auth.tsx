@@ -35,8 +35,10 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
     [error, setError] = useState(""),
     [sent, setSent] = useState(false);
   const [emailError, setEmailError] = useState("");
+  const [confirmationError, setConfirmationError] = useState("");
   const [busy, setBusy] = useState(false);
   const demoRecovery = page === "forgot" && mode === "demo";
+  const retailerApplication = page === "register" && mode === "supabase" && role === "retailer";
   const next = location.state?.next;
   const returnTo = page === "login" && typeof next === "string" &&
     /^\/(?:notifications|inventory(?:\?item=[\w-]+)?|(?:batch|reservation)\/[\w-]+)$/.test(next)
@@ -57,6 +59,7 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
   useEffect(() => {
     setError("");
     setEmailError("");
+    setConfirmationError("");
     setSent(false);
   }, [location.pathname]);
 
@@ -97,12 +100,20 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
       setError("Please confirm to continue.");
       return;
     }
+    const password = get("pw");
+    const confirmation = get("confirm-pw");
+    if (password !== confirmation) {
+      setError("");
+      setConfirmationError(confirmation ? "Passwords don’t match." : "Enter the same password again.");
+      event.currentTarget.querySelector<HTMLInputElement>("#a-confirm-pw")?.focus();
+      return;
+    }
     setBusy(true);
     setError("");
     const result = await run("register", {
       email,
       name: get("name"),
-      password: get("pw"),
+      password,
       role,
       loc: get("loc"),
       store: get("store"),
@@ -161,7 +172,7 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
             {page === "login"
               ? "Log in"
               : page === "register"
-                ? "Create your account"
+                ? retailerApplication ? "Apply as a retailer" : "Create your account"
                 : "Reset password"}
           </h1>
           {page === "login" && mode === "demo" && (
@@ -200,7 +211,9 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
             <div role="status">
               <Note>
                 {page === "register"
-                  ? "Check your email to confirm your account. Open the link in this browser."
+                  ? role === "retailer"
+                    ? "Check your email to confirm your account and submit your retailer application. Open the link in this browser."
+                    : "Check your email to confirm your account. Open the link in this browser."
                   : "If this account exists, check your email for reset instructions."}
               </Note>
             </div>
@@ -208,36 +221,26 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
             <form id={"f-" + page} noValidate onSubmit={submit}>
               {page === "register" && (
                 <>
-                  {mode === "supabase" && (
-                    <p className="mute">
-                      Create a buyer account. FreshSave sets up retailer accounts separately.
-                    </p>
-                  )}
-                  {mode === "demo" && (
-                    <>
-                      <p className="mute">Choose how you’ll use FreshSave.</p>
-                      <div className="roles" role="radiogroup" aria-label="Account role">
-                        {(["individual", "retailer"] as const).map((value) => (
-                          <Button
-                            key={value}
-                            act="role"
-                            data-r={value}
-                            className={"role" + (value === role ? " on" : "")}
-                            role="radio"
-                            aria-checked={value === role}
-                            onClick={() => setRole(value)}
-                          >
-                            <b>{value === "individual" ? "Individual" : "Retailer"}</b>
-                            <small>
-                              {value === "individual"
-                                ? "Track food at home and reserve surplus."
-                                : "Record stock and offer sealed food."}
-                            </small>
-                          </Button>
-                        ))}
-                      </div>
-                    </>
-                  )}
+                  <div className="roles" role="radiogroup" aria-label="Account role">
+                    {(["individual", "retailer"] as const).map((value) => (
+                      <Button
+                        key={value}
+                        act="role"
+                        data-r={value}
+                        className={"role" + (value === role ? " on" : "")}
+                        role="radio"
+                        aria-checked={value === role}
+                        onClick={() => setRole(value)}
+                      >
+                        <b>{value === "individual" ? "Personal" : "Retailer"}</b>
+                        <small>
+                          {value === "individual"
+                            ? "Buy and sell food. Track food at home."
+                            : "Apply for shop and stock management tools."}
+                        </small>
+                      </Button>
+                    ))}
+                  </div>
                   {field("name", role === "retailer" ? "Contact person name" : "Full name")}
                   {role === "retailer" && field("store", "Store name")}
                 </>
@@ -247,7 +250,12 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
               </Field>
               {page !== "forgot" && (
                 <Field id="a-pw" label="Password">
-                  <input id="a-pw" name="pw" type="password" autoComplete={page === "register" ? "new-password" : "current-password"} />
+                  <input id="a-pw" name="pw" type="password" autoComplete={page === "register" ? "new-password" : "current-password"} onChange={() => setConfirmationError("")} />
+                </Field>
+              )}
+              {page === "register" && (
+                <Field id="a-confirm-pw" label="Confirm password" error={confirmationError}>
+                  <input id="a-confirm-pw" name="confirm-pw" type="password" autoComplete="new-password" required onChange={() => setConfirmationError("")} />
                 </Field>
               )}
               {page === "login" && (
@@ -282,10 +290,11 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
                   {role === "retailer" && (
                     <>
                       {field("address", "Registered store / pickup address")}
-                      <Note danger>
-                        Anyone can register as a retailer here. Sellers are unverified in this
-                        prototype.
-                      </Note>
+                      {mode === "demo" ? (
+                        <Note danger>Anyone can register as a retailer here. Sellers are unverified in this prototype.</Note>
+                      ) : (
+                        <Note>FreshSave reviews your store application before enabling retailer tools.</Note>
+                      )}
                     </>
                   )}
                   {mode === "demo" && (
@@ -302,7 +311,9 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
               )}
               <div className="form-actions">
                 <Button pending={busy} type="submit" className="btn block">
-                  {submitLabels[page][busy ? "busy" : "ready"]}
+                  {retailerApplication
+                    ? busy ? "Submitting…" : "Create account & apply"
+                    : submitLabels[page][busy ? "busy" : "ready"]}
                 </Button>
               </div>
             </form>

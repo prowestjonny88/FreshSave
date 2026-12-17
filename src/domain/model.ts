@@ -34,6 +34,7 @@ export interface Store {
   demo?: boolean;
   since?: number;
   defaultInstr?: string;
+  pickupReady?: boolean;
 }
 export interface FoodInput {
   name: string;

@@ -47,4 +47,29 @@ commit;
 
 The script `pnpm test:e2e:supabase` writes local fixtures and expects their fixed IDs. Use it with the disposable local test stack. Use the provisioned users and staging stock for the hosted test gate.
 
+## Public sign-up and retailer applications
+
+Personal accounts can buy after email confirmation and can publish sealed-food listings after entering a public seller name and pickup location. Open **My food → Sell food** or **Account menu → My listings**. Personal listings use the same date, photo, availability and pickup rules as retailer listings. Batch counting and store stock tools require an approved retailer account.
+
+Retailer sign-up creates a personal account and submits the store application when the email is confirmed. Review the submitted name, neighbourhood, and pickup address in the intended project's SQL Editor. Once the store is approved, run the approval function with the applicant's user ID. The role and store update together.
+
+```sql
+select a.user_id, u.email, a.contact_name, a.store_name, a.pickup_address, a.loc, a.submitted_at
+from freshsave_private.retailer_applications a
+join auth.users u on u.id = a.user_id
+where a.approved_at is null
+order by a.submitted_at;
+
+select public.freshsave_approve_retailer('<approved-user-id>'::uuid);
+```
+
+## Gemini label scanning
+
+1. Apply the scan quota migration to the staging Supabase project, then deploy `extract-label-date` with `pnpm exec supabase functions deploy extract-label-date --remote=<staging-ref>`. The function validates the FreshSave Auth session and limits scans to 12 per buyer and 60 per project per UTC day.
+2. In the staging project’s **Edge Functions → Secrets**, save `GEMINI_API_KEY` with the Google AI Studio key. The trial also accepts `TRIAL_KEY` when `GEMINI_API_KEY` is empty. The preview build needs only `VITE_GEMINI_LABEL_SCAN=true`. Set it on the preview deployment to enable Gemini or omit it to use local OCR. The Gemini key belongs in Supabase.
+3. Use the Google free tier for sample labels. FreshSave sends the camera guide crop or uploaded image to Google for extraction and keeps the scan request out of database records. The buyer reviews the result before saving. A month-only scan leaves the date field blank because the current inventory record requires a day.
+4. Test `31 12 2027`, `23DEC26`, and a pack marked `MFG 03/25` and `EXP 03/27`. Check camera, upload, retry, manual entry, and an unavailable provider. In retailer **Add stock**, test both catalogue paths and confirm the printed batch date by hand.
+
+[Supabase Edge Function secrets](https://supabase.com/docs/guides/functions/secrets) · [Gemini pricing and data use](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
+
 [Vercel Preview deployment](https://vercel.com/docs/projects/deploy-from-cli) · [Vercel Deployment Protection](https://vercel.com/docs/deployment-protection) · [Supabase migrations](https://supabase.com/docs/guides/deployment/database-migrations) · [Supabase Auth redirects](https://supabase.com/docs/guides/auth/redirect-urls)

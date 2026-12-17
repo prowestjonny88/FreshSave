@@ -45,6 +45,8 @@ export interface FoodDraft {
   reservationId?: string;
   detection?: "success" | "uncertain" | "failed" | "barcode";
   suggested?: string;
+  expiryMonth?: string;
+  labelError?: string;
   scanSource?: "label";
 }
 const today = () => storeDay(Date.now());
@@ -147,13 +149,15 @@ export function FoodForm({
   popup?: boolean;
   afterSave?: (id: string) => void;
 }) {
-  const { data, mode, run, close, lockDialog, notify } = useUI(),
+  const { data, mode, run, close, lockDialog, notify, readLabel } = useUI(),
     navigate = useNavigate();
   const location = useLocation();
   const [picture, setPicture] = useState(draft.photo);
-  const [photoError, setPhotoError] = useState("");
+  const [photoError, setPhotoError] = useState(draft.labelError || "");
   const [labelRead, setLabelRead] = useState(draft.scanSource === "label");
   const [readingFilename, setReadingFilename] = useState<string | null>(null);
+  const photoRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => photoRequest.current?.abort(), []);
   const photoBusy = readingFilename !== null;
   const prefix = popup ? "man" : "res",
     retailer = data.session?.user.role === "retailer";
@@ -171,25 +175,33 @@ export function FoodForm({
   const formRef = useFormErrorFocus(Object.values(errors).find(Boolean));
   const [detection, setDetection] = useState(draft.detection),
     [suggested, setSuggested] = useState(draft.suggested);
-  const rereadLabel = draft.detection === "barcode" || draft.scanSource === "label";
+  const [scannedMonth, setScannedMonth] = useState(draft.expiryMonth);
+  const rereadLabel = !retailer && (draft.detection === "barcode" || draft.scanSource === "label");
   async function reviewPhoto(file: File) {
+    const request = new AbortController();
+    photoRequest.current?.abort();
+    photoRequest.current = request;
     setPhotoError("");
     setReadingFilename(file.name);
     if (rereadLabel) {
       setLabelRead(true);
       setDetection(undefined);
       setSuggested("");
+      setScannedMonth(undefined);
       setPicture(null);
       setValues((fields) => ({ ...fields, expiry: "", expiryType: "", confirmed: false }));
       setErrors((fields) => ({ ...fields, expiry: "", expiryType: "", ok: "" }));
     }
     try {
       const image = await readPhoto(file, rereadLabel ? 1600 : 640);
+      if (request.signal.aborted) return;
       setPicture(image);
       if (!rereadLabel) return;
-      const result = await readExpiry(image);
+      const result = await (readLabel ? readLabel(image, request.signal) : readExpiry(image));
+      if (request.signal.aborted) return;
       setDetection(result.detection);
       setSuggested(result.date);
+      setScannedMonth(result.month);
       if (result.detection === "success") {
         setValues((fields) =>
           fields.expiry || fields.expiryType
@@ -197,14 +209,20 @@ export function FoodForm({
             : { ...fields, expiry: result.date, expiryType: result.type ?? "", confirmed: false },
         );
       }
-    } catch {
+    } catch (error) {
+      if (request.signal.aborted) return;
       setPhotoError(
-        rereadLabel
+        rereadLabel && readLabel && error instanceof Error
+          ? error.message
+          : rereadLabel
           ? "Could not read the date label. Try another photo or enter the date by hand."
           : "Could not open that image. Try another photo.",
       );
     } finally {
-      setReadingFilename(null);
+      if (photoRequest.current === request) {
+        photoRequest.current = null;
+        setReadingFilename(null);
+      }
     }
   }
   const change = <K extends keyof typeof values>(key: K, value: (typeof values)[K]) => {
@@ -244,7 +262,7 @@ export function FoodForm({
             ? { cat: "Choose a category." }
             : !values.expiryType
               ? { expiryType: "Choose the date type printed on the pack." }
-              : { expiry: "Enter the date printed on the pack." },
+              : { expiry: scannedMonth ? "Enter the full date, including the day." : "Enter the date printed on the pack." },
       );
       return;
     }
@@ -406,24 +424,31 @@ export function FoodForm({
         {form}
       </>
     );
+  const monthLabel = scannedMonth && new Intl.DateTimeFormat("en-MY", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(scannedMonth + "-01T00:00:00Z"));
   const resultText = {
     success: labelRead ? "Date read from photo" : "Simulated reading: a date was found",
     uncertain: !labelRead
       ? "Simulated reading: the date is unclear"
       : suggested
         ? `Suggested date: ${formatDate(suggested)}`
-        : "Date unclear. Check the pack.",
+        : monthLabel
+          ? `${monthLabel} · day missing`
+          : "Date unclear. Check the pack.",
     failed: labelRead
       ? "No complete date found. Enter it from the pack."
       : "Simulated reading: no date found",
-    barcode: "Product identified by barcode",
+    barcode: retailer ? "Product identified. Enter the date printed on this batch." : "Product identified by barcode",
   };
   const labelNeedsRetry =
     Boolean(photoError) || (labelRead && (detection === "failed" || detection === "uncertain"));
   return (
     <>
       <div className="crumbs">
-        <Link to="/scan">{retailer ? "Scan stock" : "Scan food"}</Link> › Confirm details
+        <Link to="/scan">{retailer ? "Add stock" : "Scan food"}</Link> › Confirm details
       </div>
       <Heading
         title="Confirm before saving"
@@ -441,6 +466,9 @@ export function FoodForm({
               role="status"
             >
               <strong>{detection && resultText[detection]}</strong>
+              {labelRead && monthLabel && (
+                <span>The scan found a month and year. Check the pack for a day. FreshSave needs a full date to save.</span>
+              )}
               {labelRead && detection === "uncertain" && suggested && (
                 <span>Check this date and choose the wording printed on the pack.</span>
               )}
@@ -473,18 +501,31 @@ export function FoodForm({
                   ? "Try another photo"
                   : picture
                     ? rereadLabel
-                      ? "Replace label photo"
+                      ? "Replace date photo"
                       : "Replace photo"
                     : rereadLabel
                       ? "Read date from photo"
                       : "Attach a photo"
               }
               disabled={photoBusy || saving}
-              busyLabel={rereadLabel ? "Reading label…" : "Opening photo…"}
+              busyLabel={rereadLabel ? "Reading date…" : "Opening photo…"}
               filename={readingFilename}
               onPick={([file]) => reviewPhoto(file)}
             />
-            {detection === "barcode" && mode === "demo" && (
+            {rereadLabel && photoBusy && (
+              <Button
+                className="btn sec"
+                onClick={() => {
+                  photoRequest.current?.abort();
+                  photoRequest.current = null;
+                  setReadingFilename(null);
+                  document.getElementById(prefix + "-expiry")?.focus();
+                }}
+              >
+                Enter date by hand
+              </Button>
+            )}
+            {rereadLabel && detection === "barcode" && mode === "demo" && (
               <Button
                 className="btn sec"
                 act="scanlabel"
@@ -518,22 +559,18 @@ export function ScanResult() {
 }
 
 export function Scan() {
-  const { data, dialog, run, mode } = useUI();
+  const { data, dialog, run, mode, readLabel: extractLabel } = useUI();
   const navigate = useNavigate();
   const retailer = data.session?.user.role === "retailer";
   const [camera, setCamera] = useState(false);
   const [readingFilename, setReadingFilename] = useState<string | null>(null);
   const reading = readingFilename !== null;
   const [error, setError] = useState("");
-  const readVersion = useRef(0);
-  useEffect(
-    () => () => {
-      readVersion.current += 1;
-    },
-    [],
-  );
+  const activeRead = useRef<AbortController | null>(null);
+  useEffect(() => () => activeRead.current?.abort(), []);
   function abandonReading() {
-    readVersion.current += 1;
+    activeRead.current?.abort();
+    activeRead.current = null;
     setReadingFilename(null);
     setError("");
   }
@@ -542,8 +579,9 @@ export function Scan() {
     requestAnimationFrame(() => document.getElementById("date-camera-trigger")?.focus());
   }
   async function readLabel(image: PackCapture | File) {
-    if (reading) return;
-    const version = ++readVersion.current;
+    if (activeRead.current) return;
+    const request = new AbortController();
+    activeRead.current = request;
     const upload = image instanceof File;
     setReadingFilename(upload ? image.name : "");
     setCamera(false);
@@ -554,23 +592,34 @@ export function Scan() {
     setError("");
     try {
       const photo = upload ? await readPhoto(image, 1600) : image.photo;
-      if (version !== readVersion.current) return;
-      const [date, barcode] = await Promise.all([
-        readExpiry(upload ? photo : image.dateImage, { guided: !upload }).catch(() => undefined),
+      if (request.signal.aborted) return;
+      const dateImage = upload ? photo : image.dateImage;
+      const [reading, barcode] = await Promise.all([
+        (extractLabel ? extractLabel(dateImage, request.signal) : readExpiry(dateImage, { guided: !upload }))
+          .then((date) => ({ date, error: "" }), (cause: unknown) => ({
+            date: undefined,
+            error: extractLabel && cause instanceof Error ? cause.message : "Could not read the date. Try another photo or enter it by hand.",
+          })),
         readPhotoBarcode(photo).catch(() => undefined),
       ]);
-      if (version !== readVersion.current) return;
+      if (request.signal.aborted) return;
       const lookup = barcode ? await run("findBarcode", { barcode }) : undefined;
-      if (version !== readVersion.current) return;
+      if (request.signal.aborted) return;
       const item = lookup?.ok ? lookup.value : undefined;
-      if (!date && !barcode) throw new Error("Photo recognition failed");
+      const { date, error } = reading;
+      if (!date && !barcode) {
+        setError(error);
+        return;
+      }
       navigate("/scan/result", {
         state: {
           scanSource: "label",
-          detection: date?.detection ?? "failed",
+          detection: date?.detection ?? "barcode",
           expiryType: date?.type ?? undefined,
           expiry: date?.detection === "success" ? date.date : "",
           suggested: date?.date,
+          expiryMonth: date?.month,
+          labelError: error,
           barcode,
           name: item?.name,
           cat: item?.cat,
@@ -579,10 +628,11 @@ export function Scan() {
         } satisfies FoodDraft,
       });
     } catch {
-      if (version === readVersion.current)
-        setError("Could not read the label photo. Try another photo or enter the date by hand.");
+      if (!request.signal.aborted)
+        setError("Could not read the date. Try another photo or enter it by hand.");
     } finally {
-      if (version === readVersion.current) {
+      if (activeRead.current === request) {
+        activeRead.current = null;
         setReadingFilename(null);
       }
     }
@@ -603,15 +653,45 @@ export function Scan() {
     navigate("/scan/result", { state: draft });
   }
 
+  if (retailer)
+    return (
+      <>
+        <Heading title="Add stock" group="Track" />
+        <section className="box" aria-labelledby="stock-scan-title">
+          <h2 id="stock-scan-title">Find a product by barcode</h2>
+          <p>Scan or enter the barcode, then record the date printed on this batch.</p>
+          <div className="row-acts scan-actions">
+            <Link className="btn" to="/barcode">Scan or enter barcode</Link>
+            <Button act="addmanual" className="btn sec" onClick={() => dialog(<FoodForm popup />)}>
+              Enter by hand
+            </Button>
+          </div>
+        </section>
+      </>
+    );
+  const canUseCamera = cameraAvailable();
+  const uploadDatePhoto = (
+    <PhotoPicker
+      id="label-photo"
+      label={error ? "Try another photo" : "Upload date photo"}
+      disabled={reading}
+      busyLabel="Reading date…"
+      filename={readingFilename}
+      onPick={([file]) => readLabel(file)}
+    />
+  );
+  const lookupBarcode = (
+    <Link className="link inline-flex min-h-11 items-center" to="/barcode">
+      Look up a barcode
+    </Link>
+  );
   return (
     <>
-      <Heading title={retailer ? "Add stock" : "Add food"} group="Track" />
-      <section className="box label-scan" aria-labelledby="label-scan-title">
-        <h2 id="label-scan-title">Scan a pack</h2>
-        <p>Show the printed date and, if it’s on the same side, the barcode.</p>
+      <Heading title="Add food" group="Track" />
+      <section className="box label-scan" aria-label="Ways to add food">
         {camera && <Camera kind="photo" onRead={readLabel} close={closeCamera} />}
-        <div className="row-acts scan-actions">
-          {!camera && cameraAvailable() && (
+        <div className="row-acts scan-actions mt-0">
+          {!camera && (canUseCamera ? (
             <Button
               id="date-camera-trigger"
               disabled={reading}
@@ -620,24 +700,9 @@ export function Scan() {
                 setCamera(true);
               }}
             >
-              Scan with camera
+              Scan a pack
             </Button>
-          )}
-          <PhotoPicker
-            id="label-photo"
-            label={error ? "Try another photo" : "Upload label photo"}
-            disabled={reading}
-            busyLabel="Reading label…"
-            filename={readingFilename}
-            onPick={([file]) => readLabel(file)}
-          />
-        </div>
-        {error && (
-          <p className="formerr" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="row-acts scan-actions items-center">
+          ) : uploadDatePhoto)}
           <Button
             act="addmanual"
             className="btn sec"
@@ -649,10 +714,20 @@ export function Scan() {
           >
             Enter by hand
           </Button>
-          <Link className="link min-h-11 px-3" to="/barcode">
-            Look up a barcode
-          </Link>
         </div>
+        {error && <p className="formerr" role="alert">{error}</p>}
+        {canUseCamera ? (
+          <Disclosure
+            title="Use a photo or barcode"
+            className="flat scan-options w-fit max-w-full [&>summary]:min-h-11"
+            forceOpen={reading || Boolean(error)}
+          >
+            <div className="row-acts scan-actions items-center">
+              {uploadDatePhoto}
+              {lookupBarcode}
+            </div>
+          </Disclosure>
+        ) : lookupBarcode}
       </section>
       {mode === "demo" && (
         <section className="box sample-scan" aria-labelledby="sample-scan-title">
@@ -682,8 +757,9 @@ export function Scan() {
 }
 
 export function Barcode() {
-  const { run } = useUI(),
+  const { run, data } = useUI(),
     navigate = useNavigate();
+  const retailer = data.session?.user.role === "retailer";
   const [code, setCode] = useState(""),
     [outcome, setOutcome] = useState<CatalogueItem | null>(),
     [error, setError] = useState(""),
@@ -752,7 +828,7 @@ export function Barcode() {
   return (
     <>
       <div className="crumbs">
-        <Link to="/scan">Add food or stock</Link> › Barcode lookup
+        <Link to="/scan">{retailer ? "Add stock" : "Add food"}</Link> › Barcode lookup
       </div>
       <Heading
         title="Barcode lookup"
@@ -868,17 +944,18 @@ export function Barcode() {
               <h3 tabIndex={-1}>{outcome.name}</h3>
               <div className="row-acts">
                 <Button act="bcuse" onClick={() => use(outcome)}>
-                  Use this product
+                  {retailer ? "Continue" : "Use this product"}
                 </Button>
                 <Button
                   act="bcwrong"
                   className="btn sec"
                   onClick={() => {
-                    shouldFocusResult.current = true;
-                    setOutcome(null);
+                    setOutcome(undefined);
+                    barcodeField.current?.focus();
+                    barcodeField.current?.select();
                   }}
                 >
-                  Not this product
+                  Edit barcode
                 </Button>
               </div>
             </div>
@@ -1133,9 +1210,10 @@ export function Inventory() {
         title="My food"
         sub={`Total: ${total} ${total === 1 ? "item" : "items"}`}
         action={
-          <Link className="btn" to="/scan">
-            Add food
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link className="btn sec" to="/sell">Sell food</Link>
+            <Link className="btn" to="/scan">Add food</Link>
+          </div>
         }
       />
       {selected && (
