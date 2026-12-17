@@ -6,11 +6,11 @@
 import { parseOcrDate, type OcrDate } from "../domain/ocr-date.ts";
 import { gtinOk } from "../domain/barcode.ts";
 
-export async function recognizeText(
+export async function readExpiry(
   image: string,
-  onProgress?: (pct: number) => void,
-): Promise<string> {
-  const { createWorker } = await import("tesseract.js");
+  { guided = false, onProgress }: { guided?: boolean; onProgress?: (pct: number) => void } = {},
+): Promise<OcrDate> {
+  const { createWorker, PSM } = await import("tesseract.js");
   const [{ default: workerPath }, { default: corePath }, { default: weightsPath }] =
     await Promise.all([
       import("tesseract.js/dist/worker.min.js?url"),
@@ -34,26 +34,44 @@ export async function recognizeText(
   });
   const worker = await Promise.race([opening, initializationError]);
   try {
-    const { data } = await worker.recognize(image);
-    return data.text || "";
+    const read = async (source: string | HTMLCanvasElement) => {
+      const { data } = await worker.recognize(source);
+      return parseOcrDate(data.text || "");
+    };
+    const first = await read(image);
+    if (first.detection !== "failed") return first;
+
+    await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
+    const sparse = await read(image);
+    if (!guided || sparse.detection !== "failed") return sparse;
+
+    // Reflections and the edges of the label can stop the block reader from finding any lines.
+    const picture = new Image();
+    picture.src = image;
+    await picture.decode();
+    const width = picture.naturalWidth * 0.8;
+    const height = picture.naturalHeight * 0.8;
+    const scale = Math.min(2, 1600 / Math.max(width, height));
+    const inset = document.createElement("canvas");
+    inset.width = Math.max(1, Math.round(width * scale));
+    inset.height = Math.max(1, Math.round(height * scale));
+    inset.getContext("2d")!.drawImage(
+      picture, (picture.naturalWidth - width) / 2, (picture.naturalHeight - height) / 2,
+      width, height, 0, 0, inset.width, inset.height,
+    );
+    await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
+    return await read(inset);
   } finally {
     await worker.terminate();
   }
 }
 
-export async function readExpiry(
-  image: string,
-  onProgress?: (pct: number) => void,
-): Promise<OcrDate> {
-  return parseOcrDate(await recognizeText(image, onProgress));
-}
-
 export const cameraAvailable = () =>
   typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
 
-export async function openCamera(video: HTMLVideoElement) {
+export async function openCamera(video: HTMLVideoElement, constraints: MediaTrackConstraints = {}) {
   const stream = await navigator.mediaDevices.getUserMedia({
-    video: { facingMode: { ideal: "environment" } },
+    video: { facingMode: { ideal: "environment" }, ...constraints },
     audio: false,
   });
   const stop = () => {
@@ -72,13 +90,47 @@ export async function openCamera(video: HTMLVideoElement) {
   }
 }
 
-export function grabFrame(video: HTMLVideoElement): string {
-  const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+export interface PackCapture {
+  photo: string;
+  dateImage: string;
+}
+
+function captureFrame(
+  video: HTMLVideoElement,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  maxSize: number,
+) {
+  const scale = Math.min(1, maxSize / Math.max(width, height));
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(video.videoWidth * scale);
-  canvas.height = Math.round(video.videoHeight * scale);
-  canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.85);
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  canvas.getContext("2d")!.drawImage(video, x, y, width, height, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+export function capturePack(video: HTMLVideoElement, guide: HTMLElement): PackCapture | undefined {
+  if (!video.videoWidth || !video.videoHeight || video.readyState < video.HAVE_CURRENT_DATA)
+    return;
+  const preview = video.getBoundingClientRect();
+  const frame = guide.getBoundingClientRect();
+  // The preview is centered with object-fit: cover. Undo its scaling and clipping.
+  const scale = Math.max(preview.width / video.videoWidth, preview.height / video.videoHeight);
+  if (scale <= 0) return;
+  const left = preview.left + (preview.width - video.videoWidth * scale) / 2;
+  const top = preview.top + (preview.height - video.videoHeight * scale) / 2;
+  const x = Math.max(0, Math.floor((frame.left - left) / scale));
+  const y = Math.max(0, Math.floor((frame.top - top) / scale));
+  const right = Math.min(video.videoWidth, Math.ceil((frame.right - left) / scale));
+  const bottom = Math.min(video.videoHeight, Math.ceil((frame.bottom - top) / scale));
+  if (right <= x || bottom <= y) return;
+
+  return {
+    photo: captureFrame(video, 0, 0, video.videoWidth, video.videoHeight, 1280).toDataURL("image/jpeg", 0.85),
+    dateImage: captureFrame(video, x, y, right - x, bottom - y, 1600).toDataURL("image/png"),
+  };
 }
 
 type Detector = { detect(src: CanvasImageSource): Promise<{ rawValue: string }[]> };

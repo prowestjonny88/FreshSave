@@ -534,8 +534,10 @@ a.stat.warn,.stat.warn{background:var(--yel-l)}.stat.warn b{color:var(--yel-d)}
 .camera-preview { position:relative; display:grid; place-items:center; overflow:hidden; width:100%; aspect-ratio:16/10; max-height:304px; border-radius:var(--r); background:var(--ink); color:#fff; }
 .camera-preview[hidden] { display:none; }
 .camera-preview video { width:100%; height:100%; object-fit:contain; }
+.pack-preview video { position:absolute; inset:0; object-fit:cover; }
 .camera-preview > p { position:absolute; margin:0; padding:10px; }
 .camera-guide { position:absolute; inset:30% 10%; border:2px dashed #fff; border-radius:var(--r); box-shadow:0 0 0 999px #15191455; pointer-events:none; }
+.pack-preview .camera-guide { inset:25% 10%; }
 .camera-guide.barcode-guide { inset:33% 13%; }
 .camera-hint { margin-top:8px; color:var(--char); font-size:var(--text-caption); }
 .scan-message { display:grid; gap:3px; min-width:0; padding:10px 12px; border-radius:var(--r); background:var(--green-l); color:var(--green-d); }

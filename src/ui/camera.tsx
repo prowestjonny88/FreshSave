@@ -1,27 +1,29 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { grabFrame, openCamera, scanBarcodes } from "../services/vision.ts";
+import { capturePack, openCamera, scanBarcodes, type PackCapture } from "../services/vision.ts";
 import { Button } from "./primitives.tsx";
 
-export function Camera({
-  kind,
-  onRead,
-  close,
-}: {
-  kind: "photo" | "barcode";
-  onRead: (value: string) => void;
+type CameraProps = (
+  | { kind: "photo"; onRead: (value: PackCapture) => void }
+  | { kind: "barcode"; onRead: (value: string) => void }
+) & {
   close: () => void;
-}) {
+};
+
+export function Camera(props: CameraProps) {
+  const { kind, close } = props;
   const video = useRef<HTMLVideoElement>(null);
+  const guide = useRef<HTMLSpanElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const onReadRef = useRef(onRead);
+  const onReadRef = useRef(props);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
+  const [captureError, setCaptureError] = useState(false);
   useLayoutEffect(() => {
     panel.current?.querySelector("button")?.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
-    onReadRef.current = onRead;
-  }, [onRead]);
+    onReadRef.current = props;
+  }, [props]);
   useEffect(() => {
     const element = video.current!;
     let active = true;
@@ -29,11 +31,12 @@ export function Camera({
     let stop: (() => void) | undefined;
     const opening =
       kind === "photo"
-        ? openCamera(element)
+        ? openCamera(element, { width: { ideal: 1920 }, height: { ideal: 1080 } })
         : scanBarcodes(element, (code) => {
             if (!active || read) return;
             read = true;
-            onReadRef.current(code);
+            const current = onReadRef.current;
+            if (current.kind === "barcode") current.onRead(code);
           });
     opening
       .then((cleanup) => {
@@ -74,7 +77,7 @@ export function Camera({
         }
       }}
     >
-      <div className="camera-preview" hidden={!!error}>
+      <div className={`camera-preview${kind === "photo" ? " pack-preview" : ""}`} hidden={!!error}>
         <video
           ref={video}
           muted
@@ -83,6 +86,7 @@ export function Camera({
         />
         {ready && (
           <span
+            ref={guide}
             className={"camera-guide " + (kind === "barcode" ? "barcode-guide" : "")}
             aria-hidden="true"
           />
@@ -103,20 +107,22 @@ export function Camera({
       ) : ready ? (
         <p className="camera-hint">
           {kind === "photo"
-            ? "Fit the printed date and any nearby barcode inside the guide."
+            ? "Fit the printed date and its wording inside the guide. A nearby barcode is optional."
             : "Fit the barcode inside the guide. It scans automatically."}
         </p>
       ) : null}
+      {captureError && <p className="formerr" role="alert">Couldn’t capture the label. Hold the pack steady and try again.</p>}
       <div className="row-acts">
         <Button className="btn sec" onClick={close}>
           Close camera
         </Button>
-        {kind === "photo" && !error && (
+        {props.kind === "photo" && !error && (
           <Button
             disabled={!ready}
             onClick={() => {
-              const element = video.current;
-              if (element?.videoWidth) onRead(grabFrame(element));
+              const photo = video.current && guide.current && capturePack(video.current, guide.current);
+              if (photo) props.onRead(photo);
+              else setCaptureError(true);
             }}
           >
             Read pack photo

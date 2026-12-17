@@ -27,7 +27,7 @@ import {
   useFormErrorFocus,
 } from "./primitives.tsx";
 import { useUI } from "./state.tsx";
-import { cameraAvailable, readExpiry, readPhotoBarcode } from "../services/vision.ts";
+import { cameraAvailable, readExpiry, readPhotoBarcode, type PackCapture } from "../services/vision.ts";
 import { Camera } from "./camera.tsx";
 
 export interface FoodDraft {
@@ -333,7 +333,7 @@ export function FoodForm({
             "expiry",
             "Date on the pack",
             "date",
-            suggested
+            suggested && !labelRead
               ? "Suggested: " + formatDate(suggested)
               : retailer
                 ? "Enter the date printed on the package."
@@ -408,9 +408,11 @@ export function FoodForm({
     );
   const resultText = {
     success: labelRead ? "Date read from photo" : "Simulated reading: a date was found",
-    uncertain: labelRead
-      ? "Date unclear. Check the pack."
-      : "Simulated reading: the date is unclear",
+    uncertain: !labelRead
+      ? "Simulated reading: the date is unclear"
+      : suggested
+        ? `Suggested date: ${formatDate(suggested)}`
+        : "Date unclear. Check the pack.",
     failed: labelRead
       ? "No complete date found. Enter it from the pack."
       : "Simulated reading: no date found",
@@ -421,7 +423,7 @@ export function FoodForm({
   return (
     <>
       <div className="crumbs">
-        <Link to="/scan">Scan food</Link> › Confirm details
+        <Link to="/scan">{retailer ? "Scan stock" : "Scan food"}</Link> › Confirm details
       </div>
       <Heading
         title="Confirm before saving"
@@ -439,6 +441,9 @@ export function FoodForm({
               role="status"
             >
               <strong>{detection && resultText[detection]}</strong>
+              {labelRead && detection === "uncertain" && suggested && (
+                <span>Check this date and choose the wording printed on the pack.</span>
+              )}
             </div>
           )}
           {picture && (
@@ -450,6 +455,17 @@ export function FoodForm({
             </div>
           )}
           <div className="row-acts scan-actions">
+            {labelRead && detection === "uncertain" && suggested && values.expiry !== suggested && (
+              <Button
+                className="btn sec"
+                onClick={() => {
+                  change("expiry", suggested);
+                  document.getElementById(prefix + "-expiry")?.focus();
+                }}
+              >
+                Use suggested date
+              </Button>
+            )}
             <PhotoPicker
               id={draft.detection === "barcode" ? "barcode-label" : "scan-file"}
               label={
@@ -525,21 +541,22 @@ export function Scan() {
     setCamera(false);
     requestAnimationFrame(() => document.getElementById("date-camera-trigger")?.focus());
   }
-  async function readLabel(image: string | File) {
+  async function readLabel(image: PackCapture | File) {
     if (reading) return;
     const version = ++readVersion.current;
-    setReadingFilename(typeof image === "string" ? "" : image.name);
+    const upload = image instanceof File;
+    setReadingFilename(upload ? image.name : "");
     setCamera(false);
-    if (typeof image === "string")
+    if (!upload)
       requestAnimationFrame(() =>
         document.querySelector<HTMLButtonElement>(".label-scan .photo-picker")?.focus(),
       );
     setError("");
     try {
-      const photo = typeof image === "string" ? image : await readPhoto(image, 1600);
+      const photo = upload ? await readPhoto(image, 1600) : image.photo;
       if (version !== readVersion.current) return;
       const [date, barcode] = await Promise.all([
-        readExpiry(photo).catch(() => undefined),
+        readExpiry(upload ? photo : image.dateImage, { guided: !upload }).catch(() => undefined),
         readPhotoBarcode(photo).catch(() => undefined),
       ]);
       if (version !== readVersion.current) return;
