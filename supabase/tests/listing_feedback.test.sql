@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(8);
+select plan(7);
 
 select is(freshsave_private.seller_response_deadline('2026-12-01 14:00+08','2026-12-03','10:00','21:00'),
   '2026-12-01 16:00+08'::timestamptz, 'two response hours during a single opening period');
@@ -28,16 +28,9 @@ with draft as (
     'qty',1,'price',4,'orig',8,'photos','[]'::jsonb
   ) as value
 )
-select throws_ok(format('select public.freshsave_command(''offerBatch'', %L)', value), 'FS001',
+select throws_ok(format('select public.freshsave_seller_command(''offerBatch'', %L)', value), 'FS001',
     'Add at least one product photo.', 'direct listings cannot be created without a photo')
 from draft;
-
-select throws_ok(format('select public.freshsave_command(''offerBatch'', %L)', jsonb_build_object(
-    'batchId','02000000-0000-4000-8000-000000000002',
-    'instr','Collect from the cashier.','pack','sealed','c1',true,'c2',true,'c3',true,
-    'pickupUntil',(now() at time zone 'Asia/Kuala_Lumpur')::date+2,'pickFrom','00:00','pickTo','23:59',
-    'qty',1,'price',4,'orig',8,'photos','[]'::jsonb
-  )), 'FS001', 'Add at least one product photo.', 'stock listings cannot be created without a photo');
 
 select * from finish();
 rollback;

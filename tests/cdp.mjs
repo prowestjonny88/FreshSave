@@ -94,7 +94,9 @@ export async function launch({ width = 1440, height = 900, url, realClock = fals
     async text(sel = 'body') { return api.eval(`return document.querySelector(${JSON.stringify(sel)})?.innerText ?? null`) },
     async has(sel) { return api.eval(`return !!document.querySelector(${JSON.stringify(sel)})`) },
     async attachTestPhoto(sel) {
-      const parent = `document.querySelector(${JSON.stringify(sel)})?.closest('.upl')`;
+      // The picker unmounts when the fourth slot fills. Track its photo group instead.
+      const group = await api.eval(`return [...document.querySelectorAll('.upl')].indexOf(document.querySelector(${JSON.stringify(sel)})?.closest('.upl'))`);
+      const parent = `document.querySelectorAll('.upl')[${group}]`;
       const initialCount = await api.eval(`return ${parent}?.querySelectorAll('.slot').length ?? 0`);
       await api.eval(`
         const input = document.querySelector(${JSON.stringify(sel)});

@@ -1,11 +1,5 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type FocusEvent,
-  type ReactNode,
-} from "react";
+import { tr } from "./locale.ts";
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from "react";
 import {
   Link,
   Navigate,
@@ -14,6 +8,7 @@ import {
   createHashRouter,
   useLocation,
   useNavigate,
+  useParams,
   useSearchParams,
 } from "react-router";
 import { CATEGORIES, RESCUE_CATS } from "./data.js";
@@ -24,7 +19,7 @@ import { Auth, Brand } from "./ui/auth.tsx";
 import { Inbox, Item, Market, MarketSearch, Seller } from "./ui/market.tsx";
 import { Avatar, Button, Empty, notificationCopy } from "./ui/primitives.tsx";
 import { ReservationDetail, ReservationList } from "./ui/reservations.tsx";
-import { Basket, BatchDetail, ListingPage, Listings, Stock } from "./ui/retailer.tsx";
+import { ListingPage, Listings } from "./ui/retailer.tsx";
 import { Provider, useUI } from "./ui/state.tsx";
 import { Barcode, Inventory, Scan, ScanResult } from "./ui/tracking.tsx";
 
@@ -87,75 +82,43 @@ function Header() {
       document.removeEventListener("keydown", escape);
     };
   }, [pop]);
-  const { user, store } = data.session!;
-  const retailer = user.role === "retailer";
-  const addingFood = /^\/(inventory|scan|barcode)(\/|$)/.test(location.pathname);
+  const { user } = data.session!;
+  const sellingWithBarcode =
+    location.pathname === "/barcode" && new URLSearchParams(location.search).get("for") === "sell";
+  const addingFood =
+    !sellingWithBarcode && /^\/(inventory|scan|barcode)(\/|$)/.test(location.pathname);
   const market = /^\/(market|item|seller)(\/|$)/.test(location.pathname),
     marketHome = location.pathname === "/market";
-  const nav = retailer
-    ? [
-        { to: "/dashboard", label: "Store today", icon: "home", test: /^\/dashboard$/ },
-        {
-          to: "/batches",
-          label: "Stock",
-          icon: "box",
-          test: /^\/(batch|batches|scan|barcode)(\/|$)/,
-          badge: data.batches.filter(
-            (b) =>
-              b.verify === "unverified" &&
-              daysUntil(b.expiry, Date.now()) >= 0 &&
-              daysUntil(b.expiry, Date.now()) <= 3,
-          ).length,
-        },
-        {
-          to: "/listings",
-          label: "Listings",
-          icon: "store",
-          test: /^\/(listings|sell|basket)(\/|$)/,
-          badge: data.listings.filter((l) => l.seller === store.id && l.status === "pending")
-            .length,
-        },
-        {
-          to: "/reservations",
-          label: "Reservations",
-          icon: "receipt",
-          test: /^\/reservations?(\/|$)/,
-          badge: data.reservations.filter(
-            (r) => r.status === "pending" && r.terms.sellerId === store.id,
-          ).length,
-        },
-      ]
-    : [
-        { to: "/dashboard", label: "Today", icon: "home", test: /^\/dashboard$/ },
-        {
-          to: "/inventory",
-          label: "My food",
-          icon: "box",
-          test: /^\/(inventory|scan|barcode)(\/|$)/,
-          badge:
-            data.inventoryCounts?.d3 ??
-            data.inventory.filter(
-              (i) => i.status === "active" && daysUntil(i.expiry, Date.now()) <= 1,
-            ).length,
-        },
-        {
-          to: "/market",
-          label: "Find food",
-          icon: "store",
-          test: /^\/(market|item|seller)(\/|$)/,
-        },
-        {
-          to: "/reservations",
-          label: "Reservations",
-          icon: "receipt",
-          test: /^\/reservations?(\/|$)/,
-          badge: data.reservations.filter((r) => r.status === "confirmed" && r.buyerId === user.id)
-            .length,
-        },
-      ];
+  const nav = [
+    { to: "/dashboard", label: tr("Today"), icon: "home", test: /^\/dashboard$/ },
+    {
+      to: "/inventory",
+      label: tr("My food"),
+      icon: "box",
+      test: /^\/(inventory|scan|barcode)(\/|$)/,
+      badge:
+        data.inventoryCounts?.d3 ??
+        data.inventory.filter((i) => i.status === "active" && daysUntil(i.expiry, Date.now()) <= 1)
+          .length,
+    },
+    {
+      to: "/market",
+      label: tr("Find food"),
+      icon: "store",
+      test: /^\/(market|item|seller)(\/|$)/,
+    },
+    {
+      to: "/reservations",
+      label: tr("Reservations"),
+      icon: "receipt",
+      test: /^\/reservations?(\/|$)/,
+      badge: data.reservations.filter((r) => r.status === "confirmed" && r.buyerId === user.id)
+        .length,
+    },
+  ];
   const items = (mobile: boolean) =>
     nav.map((entry) => {
-      const active = entry.test.test(location.pathname);
+      const active = entry.label === "My food" ? addingFood : entry.test.test(location.pathname);
       return (
         <Link
           key={entry.to}
@@ -170,7 +133,7 @@ function Header() {
       );
     });
   const unread = data.unreadTotal ?? data.notifs.filter((n) => n.unread).length,
-    name = retailer ? store.name : user.name;
+    name = user.name;
   function link(to: string, label: string) {
     return (
       <Link className="pi" to={to} onClick={() => setPop(null)}>
@@ -196,27 +159,22 @@ function Header() {
         id="hdr"
       >
         <div className="hdr-top wrap">
-          <Brand to={retailer ? "/dashboard" : "/market"} />
-          <nav className="mnav" id="nav" aria-label="Main navigation">
+          <Brand to="/market" />
+          <nav className="mnav" id="nav" aria-label={tr("Main navigation")}>
             {items(false)}
           </nav>
           <div className="top-acts">
-            {(retailer || !addingFood) && (
-              <Link
-                className="btn sec sell-btn"
-                id="cta"
-                aria-label={retailer ? "Add stock" : "Add food"}
-                to="/scan"
-              >
+            {["/dashboard", "/inventory"].includes(location.pathname) && (
+              <Link className="btn sec sell-btn" id="cta" aria-label={tr("Add food")} to="/scan">
                 <Glyph name="camera" />
-                <span>{retailer ? "Add stock" : "Add food"}</span>
+                <span>{tr("Add food")}</span>
               </Link>
             )}
             {mode === "demo" && (
               <Button
                 className="hbtn"
                 act="inbox"
-                aria-label="Demo messages"
+                aria-label={tr("Demo messages")}
                 onClick={(event) => {
                   event.currentTarget.focus();
                   setChat("inbox");
@@ -229,7 +187,7 @@ function Header() {
               <Button
                 className="hbtn"
                 act="npop"
-                aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+                aria-label={unread ? `Notifications, ${unread} unread` : tr("Notifications")}
                 aria-expanded={pop === "notifications"}
                 onClick={() => setPop(pop === "notifications" ? null : "notifications")}
               >
@@ -243,9 +201,9 @@ function Header() {
               {pop === "notifications" && (
                 <div className="pop open" id="npop">
                   <div className="ph">
-                    Notifications{" "}
+                    {tr("Notifications")}{" "}
                     <Button className="link sm" onClick={() => run("readNotification", {})}>
-                      Mark all read
+                      {tr("Mark all read")}
                     </Button>
                   </div>
                   {data.notifs.slice(0, 6).map((n) => {
@@ -268,7 +226,7 @@ function Header() {
                       </Button>
                     );
                   })}
-                  {link("/notifications", "View all notifications")}
+                  {link("/notifications", tr("View all notifications"))}
                 </div>
               )}
             </div>
@@ -276,7 +234,7 @@ function Header() {
               <Button
                 className="hbtn prof"
                 act="mpop"
-                aria-label="Account menu"
+                aria-label={tr("Account menu")}
                 aria-expanded={pop === "profile"}
                 onClick={() => setPop(pop === "profile" ? null : "profile")}
               >
@@ -290,16 +248,11 @@ function Header() {
                     <b>{name}</b>
                     <small className="mute">{user.email}</small>
                   </div>
-                  {link("/profile", "Profile & settings")}
-                  {!retailer && link("/listings", "My listings")}
-                  {retailer && (
-                    <>
-                      {link("/impact", "Your activity")}
-                      {link("/market", "View marketplace")}
-                      {link("/basket", "Clearance Basket")}
-                      {link("/about", "About FreshSave")}
-                    </>
-                  )}
+                  {link("/profile", tr("Profile & settings"))}
+                  {link("/sell", tr("Sell food"))}
+                  {link("/listings", tr("My listings"))}
+                  {link("/impact", tr("My activity"))}
+                  {link("/about", tr("About FreshSave"))}
                   <Button
                     className="pi sep"
                     act="logout"
@@ -310,7 +263,7 @@ function Header() {
                       }
                     }}
                   >
-                    Log out
+                    {tr("Log out")}
                   </Button>
                 </div>
               )}
@@ -319,7 +272,7 @@ function Header() {
         </div>
         {market && <MarketSearch />}
         {marketHome && (
-          <nav className="catbar" aria-label="Categories">
+          <nav className="catbar" aria-label={tr("Categories")}>
             <div className="cats wrap" id="cats">
               {CATEGORIES.filter((c) => c.id === "all" || RESCUE_CATS.includes(c.id)).map((c) => (
                 <NavLink
@@ -327,16 +280,22 @@ function Header() {
                   data-id={c.id}
                   data-act="cat"
                   className={"cat" + ((params.get("cat") || "all") === c.id ? " on" : "")}
-                  to={c.id === "all" ? "/market" : "/market?browse=1&cat=" + c.id}
+                  to={(() => {
+                    const next = new URLSearchParams(params);
+                    next.delete("offset");
+                    if (c.id === "all") next.delete("cat");
+                    else next.set("cat", c.id);
+                    return { pathname: "/market", search: next.toString() };
+                  })()}
                 >
-                  {c.label}
+                  {tr(c.label)}
                 </NavLink>
               ))}
             </div>
           </nav>
         )}
       </header>
-      <nav className="bnav" id="bnav" aria-label="Main navigation">
+      <nav className="bnav" id="bnav" aria-label={tr("Main navigation")}>
         {items(true)}
       </nav>
       {mode === "demo" && params.has("chat") && (
@@ -360,7 +319,7 @@ function Shell() {
           <header className="wrap">
             <Brand to="/login" />
             <Link className="link" to="/login">
-              Back to log in
+              {tr("Back to log in")}
             </Link>
           </header>
           <div className="wrap">
@@ -381,7 +340,7 @@ function Shell() {
           main.current?.scrollIntoView();
         }}
       >
-        Skip to main content
+        {tr("Skip to main content")}
       </a>
       <Header key={data.session.user.id} />
       <main
@@ -402,19 +361,9 @@ function Shell() {
   );
 }
 
-function RoleRoute({ children, role }: { children: ReactNode; role: "retailer" | "individual" }) {
-  const { data } = useUI();
-  return data.session?.user.role === role ? (
-    children
-  ) : (
-    <Navigate to={role === "retailer" ? "/inventory" : "/batches"} replace />
-  );
-}
-function Landing() {
-  const { data } = useUI();
-  return (
-    <Navigate to={data.session?.user.role === "retailer" ? "/dashboard" : "/market"} replace />
-  );
+function LegacyBatch() {
+  const { id } = useParams();
+  return <Navigate to={id ? "/inventory?item=" + encodeURIComponent(id) : "/inventory"} replace />;
 }
 
 export const createAppRouter = (services: Services) =>
@@ -433,7 +382,7 @@ export const createAppRouter = (services: Services) =>
         {
           element: <Shell />,
           children: [
-            { index: true, element: <Landing /> },
+            { index: true, element: <Navigate to="/market" replace /> },
             { path: "/market", element: <Market /> },
             { path: "/item/:id", element: <Item /> },
             { path: "/seller/:id", element: <Seller /> },
@@ -441,39 +390,11 @@ export const createAppRouter = (services: Services) =>
             { path: "/reservation/:id", element: <ReservationDetail /> },
             { path: "/listings", element: <Listings /> },
             { path: "/sell/:id?", element: <ListingPage /> },
-            { path: "/basket/:id?", element: <Basket /> },
-            {
-              path: "/batches",
-              element: (
-                <RoleRoute role="retailer">
-                  <Stock />
-                </RoleRoute>
-              ),
-            },
-            {
-              path: "/batch/:id",
-              element: (
-                <RoleRoute role="retailer">
-                  <BatchDetail />
-                </RoleRoute>
-              ),
-            },
-            {
-              path: "/batch/:id/list",
-              element: (
-                <RoleRoute role="retailer">
-                  <ListingPage fromBatch />
-                </RoleRoute>
-              ),
-            },
-            {
-              path: "/inventory",
-              element: (
-                <RoleRoute role="individual">
-                  <Inventory />
-                </RoleRoute>
-              ),
-            },
+            { path: "/basket/:id?", element: <Navigate to="/listings" replace /> },
+            { path: "/batches", element: <Navigate to="/inventory" replace /> },
+            { path: "/batch/:id", element: <LegacyBatch /> },
+            { path: "/batch/:id/list", element: <Navigate to="/listings" replace /> },
+            { path: "/inventory", element: <Inventory /> },
             { path: "/scan", element: <Scan /> },
             { path: "/scan/result", element: <ScanResult /> },
             { path: "/barcode", element: <Barcode /> },
@@ -485,9 +406,9 @@ export const createAppRouter = (services: Services) =>
             {
               path: "*",
               element: (
-                <Empty title="Page not found">
+                <Empty title={tr("Page not found")}>
                   <Link className="btn" to="/">
-                    Go home
+                    {tr("Go home")}
                   </Link>
                 </Empty>
               ),

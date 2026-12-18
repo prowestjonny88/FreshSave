@@ -107,8 +107,9 @@ test('A2: activity metrics count only code-checked, non-sample, non-disputed han
 test('A1: batch ledger blocks listing more units than were received or are already allocated', () => {
   reset(); as('u2')
   const b = c.getB('b6'), l = L('l6') // received 30, listing total 16 (2 handed over, 2 held, 12 available)
-  assert.equal(c.batchHanded(b), 2); assert.equal(c.batchOnOffer(b), 14); assert.equal(c.batchListable(b), 14)
-  assert.equal(c.batchListable(b, l.id), 28, 'when editing the listing its own units are not double counted')
+  assert.equal(c.batchHanded(b), 2); assert.equal(c.batchOnOffer(b), 14); assert.equal(c.batchListable(b), 0)
+  assert.equal(c.S.inventory.find(item => item.id === b.id)?.qty, 14, 'only unallocated units move to My food')
+  assert.equal(c.batchListable(b, l.id), 14, 'when editing, the listing keeps its held and available units')
   assert.deepEqual(c.checkInvariants(), [])
   l.total = 40; assert.ok(c.checkInvariants().length, 'over-allocation is detected')
 })

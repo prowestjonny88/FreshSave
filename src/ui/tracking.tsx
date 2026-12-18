@@ -1,10 +1,12 @@
+import { tr } from "../locale.ts";
+import { RESCUE_CATS } from "../data.js";
+import { lastCollectionDay, storeTime } from "../domain/time.ts";
 import { Select } from "./select.tsx";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
-import { SCAN_SAMPLES } from "../data.js";
-import type { Batch, CatalogueItem, FoodInput, InventoryItem, StockUse } from "../domain/model.ts";
+import type { CatalogueItem, FoodInput, InventoryItem, StockUse } from "../domain/model.ts";
 import { inventoryCategories, type InventoryCounts } from "../domain/inventory.ts";
-import { daysUntil, shiftDay, storeDay, type DateType } from "../domain/time.ts";
+import { daysUntil, storeDay, type DateType } from "../domain/time.ts";
 import { gtinOk } from "../domain/barcode.ts";
 import {
   Badge,
@@ -13,21 +15,18 @@ import {
   Check,
   Confirm,
   DateBadge,
-  DateTypeFields,
   Disclosure,
   Empty,
   Field,
-  formatDate,
   Heading,
   Note,
   PageNavigation,
-  Picture,
   ProductCell,
   Tabs,
   useFormErrorFocus,
 } from "./primitives.tsx";
 import { useUI } from "./state.tsx";
-import { cameraAvailable, readExpiry, readPhotoBarcode, type PackCapture } from "../services/vision.ts";
+import { cameraAvailable } from "../services/vision.ts";
 import { Camera } from "./camera.tsx";
 
 export interface FoodDraft {
@@ -43,11 +42,6 @@ export interface FoodDraft {
   barcode?: string;
   source?: string;
   reservationId?: string;
-  detection?: "success" | "uncertain" | "failed" | "barcode";
-  suggested?: string;
-  expiryMonth?: string;
-  labelError?: string;
-  scanSource?: "label";
 }
 const today = () => storeDay(Date.now());
 
@@ -119,7 +113,11 @@ export function PhotoPicker({
 }
 
 export async function readPhoto(file: File, maxSize = 640): Promise<string> {
-  if (!file.type.startsWith("image/")) throw new Error("Choose an image file.");
+  if (/heic|heif/i.test(file.type) || /\.hei[cf]$/i.test(file.name)) {
+    const { heicTo } = await import("heic-to/csp");
+    const blob = await heicTo({ blob: file, type: "image/jpeg", quality: 0.9 });
+    file = new File([blob], "photo.jpg", { type: "image/jpeg" });
+  }
   const url = URL.createObjectURL(file);
   try {
     const picture = new Image();
@@ -129,15 +127,17 @@ export async function readPhoto(file: File, maxSize = 640): Promise<string> {
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(picture.width * scale));
     canvas.height = Math.max(1, Math.round(picture.height * scale));
-    canvas.getContext("2d")?.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error(tr("Image too large"));
+    ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL("image/jpeg", 0.78);
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
-export function draftFor(record: InventoryItem | Batch): FoodDraft {
-  return { ...record, date: "purchased" in record ? record.purchased : record.recorded };
+export function draftFor(record: InventoryItem): FoodDraft {
+  return { ...record, date: record.purchased };
 }
 
 export function FoodForm({
@@ -149,18 +149,10 @@ export function FoodForm({
   popup?: boolean;
   afterSave?: (id: string) => void;
 }) {
-  const { data, mode, run, close, lockDialog, notify, readLabel } = useUI(),
-    navigate = useNavigate();
+  const { run, close, lockDialog, notify } = useUI();
+  const navigate = useNavigate();
   const location = useLocation();
-  const [picture, setPicture] = useState(draft.photo);
-  const [photoError, setPhotoError] = useState(draft.labelError || "");
-  const [labelRead, setLabelRead] = useState(draft.scanSource === "label");
-  const [readingFilename, setReadingFilename] = useState<string | null>(null);
-  const photoRequest = useRef<AbortController | null>(null);
-  useEffect(() => () => photoRequest.current?.abort(), []);
-  const photoBusy = readingFilename !== null;
-  const prefix = popup ? "man" : "res",
-    retailer = data.session?.user.role === "retailer";
+  const prefix = popup ? "man" : "res";
   const [values, setValues] = useState({
     name: draft.name || "",
     cat: draft.cat || "",
@@ -173,58 +165,6 @@ export function FoodForm({
   const [errors, setErrors] = useState<Record<string, string>>({}),
     [saving, setSaving] = useState(false);
   const formRef = useFormErrorFocus(Object.values(errors).find(Boolean));
-  const [detection, setDetection] = useState(draft.detection),
-    [suggested, setSuggested] = useState(draft.suggested);
-  const [scannedMonth, setScannedMonth] = useState(draft.expiryMonth);
-  const rereadLabel = !retailer && (draft.detection === "barcode" || draft.scanSource === "label");
-  async function reviewPhoto(file: File) {
-    const request = new AbortController();
-    photoRequest.current?.abort();
-    photoRequest.current = request;
-    setPhotoError("");
-    setReadingFilename(file.name);
-    if (rereadLabel) {
-      setLabelRead(true);
-      setDetection(undefined);
-      setSuggested("");
-      setScannedMonth(undefined);
-      setPicture(null);
-      setValues((fields) => ({ ...fields, expiry: "", expiryType: "", confirmed: false }));
-      setErrors((fields) => ({ ...fields, expiry: "", expiryType: "", ok: "" }));
-    }
-    try {
-      const image = await readPhoto(file, rereadLabel ? 1600 : 640);
-      if (request.signal.aborted) return;
-      setPicture(image);
-      if (!rereadLabel) return;
-      const result = await (readLabel ? readLabel(image, request.signal) : readExpiry(image));
-      if (request.signal.aborted) return;
-      setDetection(result.detection);
-      setSuggested(result.date);
-      setScannedMonth(result.month);
-      if (result.detection === "success") {
-        setValues((fields) =>
-          fields.expiry || fields.expiryType
-            ? fields
-            : { ...fields, expiry: result.date, expiryType: result.type ?? "", confirmed: false },
-        );
-      }
-    } catch (error) {
-      if (request.signal.aborted) return;
-      setPhotoError(
-        rereadLabel && readLabel && error instanceof Error
-          ? error.message
-          : rereadLabel
-          ? "Could not read the date label. Try another photo or enter the date by hand."
-          : "Could not open that image. Try another photo.",
-      );
-    } finally {
-      if (photoRequest.current === request) {
-        photoRequest.current = null;
-        setReadingFilename(null);
-      }
-    }
-  }
   const change = <K extends keyof typeof values>(key: K, value: (typeof values)[K]) => {
     setValues((fields) => ({
       ...fields,
@@ -233,7 +173,7 @@ export function FoodForm({
     }));
     setErrors((fields) => ({ ...fields, [key]: "" }));
   };
-  const title = draft.id ? "Edit item" : retailer ? "Record a batch by hand" : "Add food by hand";
+  const title = draft.id ? tr("Edit item") : tr("Add food");
   const input = (
     key: "name" | "qty" | "expiry" | "date",
     label: string,
@@ -253,16 +193,16 @@ export function FoodForm({
   );
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (saving || photoBusy) return;
+    if (saving) return;
     if (!values.expiryType || !values.expiry) {
       setErrors(
         values.name.trim().length < 2
-          ? { name: "Enter the product name." }
+          ? { name: tr("Enter the product name.") }
           : !values.cat
-            ? { cat: "Choose a category." }
+            ? { cat: tr("Choose a category.") }
             : !values.expiryType
-              ? { expiryType: "Choose the date type printed on the pack." }
-              : { expiry: scannedMonth ? "Enter the full date, including the day." : "Enter the date printed on the pack." },
+              ? { expiryType: tr("Choose the date type printed on the pack.") }
+              : { expiry: tr("Enter the date printed on the pack.") },
       );
       return;
     }
@@ -273,11 +213,12 @@ export function FoodForm({
       ...values,
       expiryType: values.expiryType,
       id: draft.id,
+      expectedQty: draft.id ? draft.qty : undefined,
       source: draft.source,
       reservationId: draft.reservationId,
       qty: Number(values.qty),
       kind: draft.kind,
-      photo: picture,
+      photo: draft.photo,
       barcode: draft.barcode,
     };
     let currentDialog = true;
@@ -291,13 +232,12 @@ export function FoodForm({
       return;
     }
     if (popup) close();
-    notify(draft.id ? "Changes saved" : retailer ? "Batch recorded" : "Food saved");
+    notify(draft.id ? tr("Changes saved") : tr("Food saved"));
     if (afterSave) afterSave(result.value);
-    else if (!popup)
-      navigate(retailer ? "/batch/" + result.value : "/inventory?new=" + result.value);
+    else if (!popup) navigate("/inventory?new=" + result.value);
     else if (draft.reservationId) navigate("/inventory?item=" + result.value);
     else if (/^\/(scan|reservation)\b/.test(location.pathname))
-      navigate(retailer ? "/batches" : "/inventory?new=" + result.value);
+      navigate("/inventory?new=" + result.value);
   }
   const form = (
     <form
@@ -307,10 +247,9 @@ export function FoodForm({
       noValidate
       onSubmit={submit}
     >
-      {!popup && <h2>{retailer ? "Batch details" : "Food details"}</h2>}
-      {input("name", "Product name")}
+      {input("name", tr("Product name"))}
       <div className="cols">
-        <Field id={prefix + "-cat"} label="Category" error={errors.cat}>
+        <Field id={prefix + "-cat"} label={tr("Category")} error={errors.cat}>
           <Select
             id={prefix + "-cat"}
             value={values.cat}
@@ -319,66 +258,42 @@ export function FoodForm({
             <Categories />
           </Select>
         </Field>
-        {input("qty", retailer ? "Quantity received" : "Quantity", "number")}
+        {input("qty", tr("Quantity"), "number")}
       </div>
       <div className="confirm-date">
         <div className="cd-head">
-          <b>Confirm the date on the pack</b>
+          <b>{tr("Confirm the date on the pack")}</b>
         </div>
-        <div className={retailer ? undefined : "cols"}>
-          {retailer ? (
-            <DateTypeFields
-              prefix={prefix}
+        <div className="cols">
+          <Field id={prefix + "-expiryType"} label={tr("Date type")} error={errors.expiryType}>
+            <Select
+              id={prefix + "-expiryType"}
+              data-b={prefix + ".expiryType"}
               value={values.expiryType}
-              error={errors.expiryType}
-              onChange={(value) => change("expiryType", value)}
-            />
-          ) : (
-            <Field id={prefix + "-expiryType"} label="Date type" error={errors.expiryType}>
-              <Select
-                id={prefix + "-expiryType"}
-                data-b={prefix + ".expiryType"}
-                value={values.expiryType}
-                onChange={(event) => change("expiryType", event.target.value as DateType | "")}
-              >
-                <option value="">Choose the wording on the pack</option>
-                <option value="best-before">Best before</option>
-                <option value="use-by">Use by</option>
-              </Select>
-            </Field>
-          )}
-          {input(
-            "expiry",
-            "Date on the pack",
-            "date",
-            suggested && !labelRead
-              ? "Suggested: " + formatDate(suggested)
-              : retailer
-                ? "Enter the date printed on the package."
-                : undefined,
-          )}
+              onChange={(event) => change("expiryType", event.target.value as DateType | "")}
+            >
+              <option value="">{tr("Choose date type")}</option>
+              <option value="best-before">{tr("Best before")}</option>
+              <option value="use-by">{tr("Use by")}</option>
+            </Select>
+          </Field>
+          {input("expiry", tr("Date on the pack"), "date")}
         </div>
-        {suggested && suggested !== values.expiry && (
-          <Button act="usesuggest" className="link sm" onClick={() => change("expiry", suggested)}>
-            Use this date
-          </Button>
-        )}
         <p
           className="note warn"
           id={prefix + "-past"}
           hidden={!values.expiry || daysUntil(values.expiry, Date.now()) >= 0}
         >
-          <span>This date has already passed.</span>
+          <span>{tr("This date has already passed.")}</span>
         </p>
         <Check
           binding={prefix + ".ok"}
-          disabled={rereadLabel && photoBusy}
           aria-invalid={!!errors.ok || undefined}
           aria-describedby={errors.ok ? prefix + "-confirmation-error" : undefined}
           checked={values.confirmed}
           onChange={(event) => change("confirmed", event.target.checked)}
         >
-          I have checked this date and its type against the pack
+          {tr("I have checked this date and its type against the pack")}
         </Check>
         {errors.ok && (
           <p id={prefix + "-confirmation-error"} role="alert" className="hot">
@@ -386,12 +301,8 @@ export function FoodForm({
           </p>
         )}
       </div>
-      <Disclosure
-        title={"More details · " + (retailer ? "date recorded" : "purchase date")}
-        className="flat"
-        forceOpen={!!errors.date}
-      >
-        {input("date", retailer ? "Date recorded" : "Purchase date", "date")}
+      <Disclosure title={tr("Purchase date")} className="flat" forceOpen={!!errors.date}>
+        {input("date", tr("Purchase date"), "date")}
       </Disclosure>
       {errors.general && (
         <p role="alert" className="hot" tabIndex={-1} data-form-error>
@@ -401,15 +312,15 @@ export function FoodForm({
       <div className={popup ? "macts food-form-actions" : "wnav"}>
         {popup ? (
           <Button className="btn sec" act="mclose" disabled={saving} onClick={close}>
-            Cancel
+            {tr("Cancel")}
           </Button>
         ) : (
           <Link className="btn sec" to="/scan">
-            Start over
+            {tr("Start over")}
           </Link>
         )}
-        <Button type="submit" pending={saving} disabled={photoBusy}>
-          {saving ? "Saving…" : draft.id ? "Save changes" : "Confirm & save"}
+        <Button type="submit" pending={saving}>
+          {saving ? tr("Saving…") : draft.id ? tr("Save changes") : tr("Confirm & save")}
         </Button>
       </div>
     </form>
@@ -419,354 +330,81 @@ export function FoodForm({
       <>
         <h3 id="m-title">{title}</h3>
         {draft.source === "rescue" && (
-          <Note>Pre-filled from your pickup record. Check the date on the pack you received.</Note>
+          <Note>
+            {tr("Pre-filled from your pickup record. Check the date on the pack you received.")}
+          </Note>
         )}
         {form}
       </>
     );
-  const monthLabel = scannedMonth && new Intl.DateTimeFormat("en-MY", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(scannedMonth + "-01T00:00:00Z"));
-  const resultText = {
-    success: labelRead ? "Date read from photo" : "Simulated reading: a date was found",
-    uncertain: !labelRead
-      ? "Simulated reading: the date is unclear"
-      : suggested
-        ? `Suggested date: ${formatDate(suggested)}`
-        : monthLabel
-          ? `${monthLabel} · day missing`
-          : "Date unclear. Check the pack.",
-    failed: labelRead
-      ? "No complete date found. Enter it from the pack."
-      : "Simulated reading: no date found",
-    barcode: retailer ? "Product identified. Enter the date printed on this batch." : "Product identified by barcode",
-  };
-  const labelNeedsRetry =
-    Boolean(photoError) || (labelRead && (detection === "failed" || detection === "uncertain"));
   return (
     <>
-      <div className="crumbs">
-        <Link to="/scan">{retailer ? "Add stock" : "Scan food"}</Link> › Confirm details
-      </div>
-      <Heading
-        title="Confirm before saving"
-        sub="Check every detail against the pack."
-        group="Track"
-      />
-      <div className="result">
-        <aside className="box scan-review" aria-label="Scan result">
-          {detection && (
-            <div
-              className={
-                "scan-message " +
-                (detection === "failed" || detection === "uncertain" ? "scan-message-warn" : "")
-              }
-              role="status"
-            >
-              <strong>{detection && resultText[detection]}</strong>
-              {labelRead && monthLabel && (
-                <span>The scan found a month and year. Check the pack for a day. FreshSave needs a full date to save.</span>
-              )}
-              {labelRead && detection === "uncertain" && suggested && (
-                <span>Check this date and choose the wording printed on the pack.</span>
-              )}
-            </div>
-          )}
-          {picture && (
-            <div className="res-img">
-              <Picture
-                alt={rereadLabel ? "Photo of the printed date" : "Attached product photo"}
-                src={picture}
-              />
-            </div>
-          )}
-          <div className="row-acts scan-actions">
-            {labelRead && detection === "uncertain" && suggested && values.expiry !== suggested && (
-              <Button
-                className="btn sec"
-                onClick={() => {
-                  change("expiry", suggested);
-                  document.getElementById(prefix + "-expiry")?.focus();
-                }}
-              >
-                Use suggested date
-              </Button>
-            )}
-            <PhotoPicker
-              id={draft.detection === "barcode" ? "barcode-label" : "scan-file"}
-              label={
-                labelNeedsRetry
-                  ? "Try another photo"
-                  : picture
-                    ? rereadLabel
-                      ? "Replace date photo"
-                      : "Replace photo"
-                    : rereadLabel
-                      ? "Read date from photo"
-                      : "Attach a photo"
-              }
-              disabled={photoBusy || saving}
-              busyLabel={rereadLabel ? "Reading date…" : "Opening photo…"}
-              filename={readingFilename}
-              onPick={([file]) => reviewPhoto(file)}
-            />
-            {rereadLabel && photoBusy && (
-              <Button
-                className="btn sec"
-                onClick={() => {
-                  photoRequest.current?.abort();
-                  photoRequest.current = null;
-                  setReadingFilename(null);
-                  document.getElementById(prefix + "-expiry")?.focus();
-                }}
-              >
-                Enter date by hand
-              </Button>
-            )}
-            {rereadLabel && detection === "barcode" && mode === "demo" && (
-              <Button
-                className="btn sec"
-                act="scanlabel"
-                disabled={photoBusy}
-                onClick={() => {
-                  const date = shiftDay(today(), 5);
-                  setSuggested(date);
-                  change("expiry", date);
-                  setDetection("success");
-                }}
-              >
-                Use a sample date
-              </Button>
-            )}
-          </div>
-          {photoError && (
-            <p className="formerr" role="alert">
-              {photoError}
-            </p>
-          )}
-        </aside>
-        {form}
-      </div>
+      <Heading title={title} />
+      {form}
     </>
   );
 }
 
 export function ScanResult() {
   const draft = useLocation().state as FoodDraft | undefined;
-  return draft ? <FoodForm draft={draft} /> : <Navigate to="/scan" replace />;
+  if (!draft) return <Navigate to="/scan" replace />;
+  const { name, cat, kind, barcode } = draft;
+  return <FoodForm draft={{ name, cat, kind, barcode }} />;
+}
+
+export function ProductEntry({
+  listing = false,
+  manual,
+}: {
+  listing?: boolean;
+  manual?: () => void;
+}) {
+  const barcode = listing ? "/barcode?for=sell&camera=1" : "/barcode?camera=1";
+  return (
+    <div
+      className="box"
+      aria-label={listing ? tr("Add a product to your listing") : tr("Add food to My food")}
+    >
+      <div className="row-acts scan-actions mt-0">
+        <Link className="btn" to={barcode}>
+          {tr("Scan barcode")}
+        </Link>
+        {manual ? (
+          <Button act="addmanual" className="btn sec" onClick={manual}>
+            {tr("Enter by hand")}
+          </Button>
+        ) : (
+          <Link className="btn sec" to="/sell?entry=manual">
+            {tr("Enter by hand")}
+          </Link>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function Scan() {
-  const { data, dialog, run, mode, readLabel: extractLabel } = useUI();
-  const navigate = useNavigate();
-  const retailer = data.session?.user.role === "retailer";
-  const [camera, setCamera] = useState(false);
-  const [readingFilename, setReadingFilename] = useState<string | null>(null);
-  const reading = readingFilename !== null;
-  const [error, setError] = useState("");
-  const activeRead = useRef<AbortController | null>(null);
-  useEffect(() => () => activeRead.current?.abort(), []);
-  function abandonReading() {
-    activeRead.current?.abort();
-    activeRead.current = null;
-    setReadingFilename(null);
-    setError("");
-  }
-  function closeCamera() {
-    setCamera(false);
-    requestAnimationFrame(() => document.getElementById("date-camera-trigger")?.focus());
-  }
-  async function readLabel(image: PackCapture | File) {
-    if (activeRead.current) return;
-    const request = new AbortController();
-    activeRead.current = request;
-    const upload = image instanceof File;
-    setReadingFilename(upload ? image.name : "");
-    setCamera(false);
-    if (!upload)
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLButtonElement>(".label-scan .photo-picker")?.focus(),
-      );
-    setError("");
-    try {
-      const photo = upload ? await readPhoto(image, 1600) : image.photo;
-      if (request.signal.aborted) return;
-      const dateImage = upload ? photo : image.dateImage;
-      const [reading, barcode] = await Promise.all([
-        (extractLabel ? extractLabel(dateImage, request.signal) : readExpiry(dateImage, { guided: !upload }))
-          .then((date) => ({ date, error: "" }), (cause: unknown) => ({
-            date: undefined,
-            error: extractLabel && cause instanceof Error ? cause.message : "Could not read the date. Try another photo or enter it by hand.",
-          })),
-        readPhotoBarcode(photo).catch(() => undefined),
-      ]);
-      if (request.signal.aborted) return;
-      const lookup = barcode ? await run("findBarcode", { barcode }) : undefined;
-      if (request.signal.aborted) return;
-      const item = lookup?.ok ? lookup.value : undefined;
-      const { date, error } = reading;
-      if (!date && !barcode) {
-        setError(error);
-        return;
-      }
-      navigate("/scan/result", {
-        state: {
-          scanSource: "label",
-          detection: date?.detection ?? "barcode",
-          expiryType: date?.type ?? undefined,
-          expiry: date?.detection === "success" ? date.date : "",
-          suggested: date?.date,
-          expiryMonth: date?.month,
-          labelError: error,
-          barcode,
-          name: item?.name,
-          cat: item?.cat,
-          kind: item?.kind,
-          photo,
-        } satisfies FoodDraft,
-      });
-    } catch {
-      if (!request.signal.aborted)
-        setError("Could not read the date. Try another photo or enter it by hand.");
-    } finally {
-      if (activeRead.current === request) {
-        activeRead.current = null;
-        setReadingFilename(null);
-      }
-    }
-  }
-  function trySample(sample: (typeof SCAN_SAMPLES)[number]) {
-    abandonReading();
-    const suggested = sample.exp === null ? "" : shiftDay(today(), sample.exp);
-    const draft: FoodDraft = {
-      name: sample.name,
-      cat: sample.cat,
-      kind: sample.kind,
-      qty: 1,
-      detection: sample.result as FoodDraft["detection"],
-      expiryType: sample.et as DateType,
-      expiry: sample.result === "success" ? suggested : "",
-      suggested,
-    };
-    navigate("/scan/result", { state: draft });
-  }
-
-  if (retailer)
-    return (
-      <>
-        <Heading title="Add stock" group="Track" />
-        <section className="box" aria-labelledby="stock-scan-title">
-          <h2 id="stock-scan-title">Find a product by barcode</h2>
-          <p>Scan or enter the barcode, then record the date printed on this batch.</p>
-          <div className="row-acts scan-actions">
-            <Link className="btn" to="/barcode">Scan or enter barcode</Link>
-            <Button act="addmanual" className="btn sec" onClick={() => dialog(<FoodForm popup />)}>
-              Enter by hand
-            </Button>
-          </div>
-        </section>
-      </>
-    );
-  const canUseCamera = cameraAvailable();
-  const uploadDatePhoto = (
-    <PhotoPicker
-      id="label-photo"
-      label={error ? "Try another photo" : "Upload date photo"}
-      disabled={reading}
-      busyLabel="Reading date…"
-      filename={readingFilename}
-      onPick={([file]) => readLabel(file)}
-    />
-  );
-  const lookupBarcode = (
-    <Link className="link inline-flex min-h-11 items-center" to="/barcode">
-      Look up a barcode
-    </Link>
-  );
+  const { dialog } = useUI();
   return (
     <>
-      <Heading title="Add food" group="Track" />
-      <section className="box label-scan" aria-label="Ways to add food">
-        {camera && <Camera kind="photo" onRead={readLabel} close={closeCamera} />}
-        <div className="row-acts scan-actions mt-0">
-          {!camera && (canUseCamera ? (
-            <Button
-              id="date-camera-trigger"
-              disabled={reading}
-              onClick={() => {
-                abandonReading();
-                setCamera(true);
-              }}
-            >
-              Scan a pack
-            </Button>
-          ) : uploadDatePhoto)}
-          <Button
-            act="addmanual"
-            className="btn sec"
-            onClick={() => {
-              abandonReading();
-              setCamera(false);
-              dialog(<FoodForm popup />);
-            }}
-          >
-            Enter by hand
-          </Button>
-        </div>
-        {error && <p className="formerr" role="alert">{error}</p>}
-        {canUseCamera ? (
-          <Disclosure
-            title="Use a photo or barcode"
-            className="flat scan-options w-fit max-w-full [&>summary]:min-h-11"
-            forceOpen={reading || Boolean(error)}
-          >
-            <div className="row-acts scan-actions items-center">
-              {uploadDatePhoto}
-              {lookupBarcode}
-            </div>
-          </Disclosure>
-        ) : lookupBarcode}
-      </section>
-      {mode === "demo" && (
-        <section className="box sample-scan" aria-labelledby="sample-scan-title">
-          <h2 id="sample-scan-title">Try a sample scan</h2>
-          <p>Simulated scanning. Choose a sample, then check its date before saving.</p>
-          <div className="row-acts">
-            {SCAN_SAMPLES.map((sample) => (
-              <Button
-                className="btn sec"
-                key={sample.id}
-                act="scan-sample"
-                data-id={sample.id}
-                onClick={() => trySample(sample)}
-              >
-                {
-                  { success: "Clear date", uncertain: "Blurry date", failed: "Missing date" }[
-                    sample.result
-                  ]
-                }
-              </Button>
-            ))}
-          </div>
-        </section>
-      )}
+      <Heading title={tr("Add food")} group={tr("Track")} />
+      <ProductEntry manual={() => dialog(<FoodForm popup />)} />
     </>
   );
 }
 
 export function Barcode() {
-  const { run, data } = useUI(),
-    navigate = useNavigate();
-  const retailer = data.session?.user.role === "retailer";
+  const { run, mode } = useUI();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const listing = params.get("for") === "sell";
   const [code, setCode] = useState(""),
     [outcome, setOutcome] = useState<CatalogueItem | null>(),
     [error, setError] = useState(""),
     [fieldError, setFieldError] = useState("");
   const barcodeField = useRef<HTMLInputElement>(null);
-  const [camera, setCamera] = useState(false);
-  const cameraActive = useRef(false);
+  const [camera, setCamera] = useState(() => params.get("camera") === "1" && cameraAvailable());
+  const cameraActive = useRef(camera);
   const [lookingUp, setLookingUp] = useState(false);
   const [savingProduct, setSavingProduct] = useState(false);
   const latestLookup = useRef(0);
@@ -797,13 +435,13 @@ export function Barcode() {
     setFieldError("");
     setLookingUp(false);
     if (![8, 12, 13, 14].includes(barcode.length)) {
-      setFieldError("Enter 8, 12, 13 or 14 digits.");
+      setFieldError(tr("Enter 8, 12, 13 or 14 digits."));
       shouldFocusResult.current = false;
       barcodeField.current?.focus();
       return;
     }
     if (!gtinOk(barcode)) {
-      setFieldError("That barcode’s check digit doesn’t match.");
+      setFieldError(tr("That barcode’s check digit doesn’t match."));
       shouldFocusResult.current = false;
       barcodeField.current?.focus();
       return;
@@ -821,20 +459,16 @@ export function Barcode() {
       cat: item.cat,
       kind: item.kind,
       barcode: code,
-      detection: "barcode",
     };
-    navigate("/scan/result", { state: draft });
+    navigate(listing ? "/sell?entry=barcode" : "/scan/result", { state: draft });
   }
   return (
     <>
       <div className="crumbs">
-        <Link to="/scan">{retailer ? "Add stock" : "Add food"}</Link> › Barcode lookup
+        <Link to={listing ? "/sell" : "/scan"}>{listing ? tr("Sell food") : tr("Add food")}</Link> ›
+        Barcode lookup
       </div>
-      <Heading
-        title="Barcode lookup"
-        sub="Scan or enter the barcode to find the product. You’ll check the date next."
-        group="Track"
-      />
+      <Heading title={tr("Barcode lookup")} />
       <div
         className={
           "bc barcode-workspace" +
@@ -851,7 +485,6 @@ export function Barcode() {
         >
           {camera && (
             <Camera
-              kind="barcode"
               close={() => {
                 stopCamera();
                 requestAnimationFrame(() =>
@@ -871,10 +504,10 @@ export function Barcode() {
                 setCamera(true);
               }}
             >
-              Scan barcode with camera
+              {tr("Scan barcode with camera")}
             </Button>
           )}
-          <Field id="bc-code" label="Barcode number" error={fieldError}>
+          <Field id="bc-code" label={tr("Barcode number")} error={fieldError}>
             <div className="barcode-entry">
               <input
                 id="bc-code"
@@ -896,35 +529,46 @@ export function Barcode() {
                 }}
               />
               <Button type="submit" pending={lookingUp} disabled={savingProduct}>
-                Look up
+                {tr("Look up")}
               </Button>
             </div>
           </Field>
-          <div className="barcode-examples">
-            <p className="mute sm">Try a sample barcode</p>
-            <div className="pills">
-              {[
-                ["9556041610018", "Dutch Lady Milk"],
-                ["9556001062048", "Milo"],
-                ["9556570310120", "Gardenia Bread"],
-                ["9551234567896", "Unregistered item"],
-              ].map(([value, label]) => (
-                <Button
-                  className="pill"
-                  act="bcsample"
-                  data-c={value}
-                  key={value}
-                  disabled={savingProduct}
-                  onClick={() => lookup(value)}
-                >
-                  {label}
-                </Button>
-              ))}
+          {listing ? (
+            <Link className="btn sec mt-3" to="/sell?entry=manual">
+              {tr("Enter by hand")}
+            </Link>
+          ) : (
+            <Button
+              className="btn sec mt-3"
+              onClick={() => navigate("/scan/result", { state: {} })}
+            >
+              {tr("Enter by hand")}
+            </Button>
+          )}
+          {mode === "demo" && (
+            <div className="barcode-examples">
+              <p className="mute sm">{tr("Try a sample barcode")}</p>
+              <div className="pills">
+                {[
+                  ["9556041610018", "Dutch Lady Milk"],
+                  ["9556001062048", "Milo"],
+                  ["9556570310120", "Gardenia Bread"],
+                  ["9551234567896", tr("Unregistered item")],
+                ].map(([value, label]) => (
+                  <Button
+                    className="pill"
+                    act="bcsample"
+                    data-c={value}
+                    key={value}
+                    disabled={savingProduct}
+                    onClick={() => lookup(value)}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
             </div>
-          </div>
-          <Disclosure title="About this catalogue" className="flat">
-            <p>Sample products plus your registered items. The barcode check digit is validated.</p>
-          </Disclosure>
+          )}
         </form>
         <div
           className="barcode-result"
@@ -933,30 +577,23 @@ export function Barcode() {
         >
           {lookingUp && (
             <div className="box scan-message" role="status">
-              Looking up barcode…
+              {tr("Looking up barcode…")}
             </div>
           )}
           {outcome ? (
             <div className="box bc-res">
               <Badge tone="g">
-                {outcome.src === "catalogue" ? "In sample catalogue" : "Registered product"}
+                {outcome.src === "catalogue" ? tr("In sample catalogue") : tr("Registered product")}
               </Badge>
               <h3 tabIndex={-1}>{outcome.name}</h3>
               <div className="row-acts">
-                <Button act="bcuse" onClick={() => use(outcome)}>
-                  {retailer ? "Continue" : "Use this product"}
-                </Button>
-                <Button
-                  act="bcwrong"
-                  className="btn sec"
-                  onClick={() => {
-                    setOutcome(undefined);
-                    barcodeField.current?.focus();
-                    barcodeField.current?.select();
-                  }}
-                >
-                  Edit barcode
-                </Button>
+                {listing && !RESCUE_CATS.includes(outcome.cat) ? (
+                  <p role="alert">{tr("This category can’t be sold.")}</p>
+                ) : (
+                  <Button act="bcuse" onClick={() => use(outcome)}>
+                    {tr("Use this product")}
+                  </Button>
+                )}
               </div>
             </div>
           ) : outcome === null ? (
@@ -979,19 +616,19 @@ export function Barcode() {
                 else setError(result.error.message);
               }}
             >
-              <Badge tone="y">Not in the catalogue</Badge>
-              <h3>Add this product</h3>
-              <Field label="Product name" id="bcnew-name">
+              <Badge tone="y">{tr("Not in the catalogue")}</Badge>
+              <h3>{tr("Add this product")}</h3>
+              <Field label={tr("Product name")} id="bcnew-name">
                 <input id="bcnew-name" name="name" disabled={savingProduct} />
               </Field>
-              <Field label="Category" id="bcnew-cat">
+              <Field label={tr("Category")} id="bcnew-cat">
                 <Select name="cat" id="bcnew-cat" disabled={savingProduct}>
-                  <Categories />
+                  <Categories rescue={listing} />
                 </Select>
               </Field>
               <div className="row-acts">
                 <Button type="submit" pending={savingProduct}>
-                  {savingProduct ? "Saving…" : "Save product & continue"}
+                  {savingProduct ? tr("Saving…") : tr("Save product & continue")}
                 </Button>
               </div>
             </form>
@@ -1023,10 +660,14 @@ function UseFood({
   return (
     <Confirm
       title={
-        discarding ? (singleUnit ? "Discard this item?" : "How many to discard?") : "How many used?"
+        discarding
+          ? singleUnit
+            ? tr("Discard this item?")
+            : tr("How many to discard?")
+          : tr("How many used?")
       }
-      action={discarding ? "Discard" : "Mark used"}
-      pendingLabel={discarding ? "Discarding…" : "Saving…"}
+      action={discarding ? tr("Discard") : tr("Mark used")}
+      pendingLabel={discarding ? tr("Discarding…") : tr("Saving…")}
       danger={discarding}
       submit={async () => {
         const result = await run("useFood", { id: item.id, type, qty });
@@ -1036,12 +677,12 @@ function UseFood({
     >
       <p>
         {item.name}
-        {!singleUnit && ` · ${item.qty} left`}
+        {!singleUnit && ` · ${item.qty} ${tr("left")}`}
       </p>
       {singleUnit ? (
-        <p>This will mark it as discarded in your history.</p>
+        <p>{tr("This will mark it as discarded in your history.")}</p>
       ) : (
-        <Field label={discarding ? "Units to discard" : "Units used"} id="use-n">
+        <Field label={discarding ? tr("Units to discard") : tr("Units used")} id="use-n">
           <div className="food-use-quantity flex items-center gap-3">
             <input
               id="use-n"
@@ -1057,7 +698,7 @@ function UseFood({
               className="btn sec min-h-11 shrink-0"
               onClick={() => setQty(item.qty)}
             >
-              All {item.qty}
+              {tr("All")} {item.qty}
             </Button>
           </div>
         </Field>
@@ -1207,28 +848,33 @@ export function Inventory() {
   return (
     <>
       <Heading
-        title="My food"
-        sub={`Total: ${total} ${total === 1 ? "item" : "items"}`}
+        title={tr("My food")}
+        sub={tr(`Total: ${total} ${total === 1 ? "item" : "items"}`)}
         action={
-          <div className="flex flex-wrap gap-2">
-            <Link className="btn sec" to="/sell">Sell food</Link>
-            <Link className="btn" to="/scan">Add food</Link>
+          <div className="flex flex-wrap gap-2 justify-end w-full">
+            <Link className="btn sec" to="/sell">
+              {tr("Sell food")}
+            </Link>
+            <Link className="btn" to="/scan">
+              {tr("Add food")}
+            </Link>
           </div>
         }
       />
       {selected && (
         <Link className="link" to="/inventory">
-          View all food
+          {tr("View all food")}
         </Link>
       )}
       <div ref={fallback}>
         <Tabs
+          scrollActive
           items={(
             [
-              ["active", "All"],
-              ["d7", "Use soon"],
-              ["expired", "Past date"],
-              ["history", "Used & discarded"],
+              ["active", tr("All")],
+              ["d7", tr("Use soon")],
+              ["expired", tr("Past date")],
+              ["history", tr("Used & discarded")],
             ] as const
           ).map(([id, label]) => ({
             label,
@@ -1244,21 +890,21 @@ export function Inventory() {
             <input
               type="search"
               id="inv-q"
-              aria-label="Search your food"
-              placeholder="Search your food"
+              aria-label={tr("Search your food")}
+              placeholder={tr("Search your food")}
               value={query}
               onChange={(event) => setFilter("q", event.target.value)}
             />
           </div>
-          <Disclosure title="Filter & sort" className="flat">
+          <Disclosure title={tr("Filter & sort")} className="flat">
             <label>
-              Category
+              {tr("Category")}
               <Select
                 className="sel"
                 value={category}
                 onChange={(event) => setFilter("cat", event.target.value)}
               >
-                <option value="">All categories</option>
+                <option value="">{tr("All categories")}</option>
                 {inventoryCategories.map(({ label, categories: [id] }) => (
                   <option key={id} value={id}>
                     {label}
@@ -1268,15 +914,15 @@ export function Inventory() {
             </label>
             {tab !== "history" && (
               <label>
-                Sort by
+                {tr("Sort by")}
                 <Select
                   className="sel"
                   value={sort}
                   onChange={(event) => setFilter("sort", event.target.value)}
                 >
-                  <option value="exp">Printed date (soonest first)</option>
-                  <option value="name">Name A–Z</option>
-                  <option value="qty">Quantity</option>
+                  <option value="exp">{tr("Printed date (soonest first)")}</option>
+                  <option value="name">{tr("Name A–Z")}</option>
+                  <option value="qty">{tr("Quantity")}</option>
                 </Select>
               </label>
             )}
@@ -1288,15 +934,15 @@ export function Inventory() {
           <table className="tbl inv" ref={table}>
             <thead>
               <tr>
-                <th>Product</th>
+                <th>{tr("Product")}</th>
                 {tab === "history" ? (
-                  <th>Status</th>
+                  <th>{tr("Status")}</th>
                 ) : (
                   <>
-                    <th>Left</th>
-                    <th>Date on pack</th>
+                    <th>{tr("Left")}</th>
+                    <th>{tr("Date on pack")}</th>
                     <th>
-                      <span className="sr-only">Actions</span>
+                      <span className="sr-only">{tr("Actions")}</span>
                     </th>
                   </>
                 )}
@@ -1308,6 +954,25 @@ export function Inventory() {
                 return (
                   <tr
                     data-food-id={item.id}
+                    onClick={(event) => {
+                      if (
+                        item.status === "active" &&
+                        !(event.target as Element).closest("a,button,input")
+                      )
+                        dialog(<FoodForm popup draft={draftFor(item)} />);
+                    }}
+                    onKeyDown={(event) => {
+                      if (
+                        event.target === event.currentTarget &&
+                        ["Enter", " "].includes(event.key) &&
+                        item.status === "active"
+                      ) {
+                        event.preventDefault();
+                        dialog(<FoodForm popup draft={draftFor(item)} />);
+                      }
+                    }}
+                    tabIndex={item.status === "active" ? 0 : undefined}
+                    aria-label={item.status === "active" ? "Edit " + item.name : undefined}
                     className={
                       params.get("new") === item.id || selected === item.id ? "hl" : undefined
                     }
@@ -1316,13 +981,13 @@ export function Inventory() {
                     <ProductCell item={item} />
                     {item.status === "active" ? (
                       <>
-                        <td data-l="Left">
+                        <td data-l={tr("Left")}>
                           <b>{item.qty}</b>
                           {item.initial > item.qty && (
                             <span className="mute sm"> of {item.initial}</span>
                           )}
                         </td>
-                        <td data-l="Date on pack">
+                        <td data-l={tr("Date on pack")}>
                           <DateBadge expiry={item.expiry} type={item.expiryType} />
                         </td>
                         <td data-l="" className="act-c">
@@ -1334,26 +999,27 @@ export function Inventory() {
                               data-s="consumed"
                               onClick={() => useFood(item, "consumed")}
                             >
-                              Used
+                              {tr("Used")}
                             </Button>
-                            <Button
-                              className="ibtn icon"
-                              act="invedit"
-                              aria-label={`Edit ${item.name}`}
-                              title="Edit"
-                              onClick={() => dialog(<FoodForm popup draft={draftFor(item)} />)}
-                            >
-                              <svg className="ico sm" viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4" />
-                              </svg>
-                            </Button>
+                            {RESCUE_CATS.includes(item.cat) &&
+                              item.qty > 0 &&
+                              storeTime(lastCollectionDay(item.expiry, item.expiryType), "23:59") >=
+                                now + 1800000 && (
+                                <Link
+                                  className="ibtn sell-stock"
+                                  to="/sell?entry=inventory"
+                                  state={draftFor(item)}
+                                >
+                                  {tr("Sell")}
+                                </Link>
+                              )}
                             <Button
                               className={"ibtn icon d" + (pastUseBy ? " discard-priority" : "")}
                               act="invdone"
                               data-id={item.id}
                               data-s="discarded"
                               aria-label={`Discard ${item.name}`}
-                              title="Discard"
+                              title={tr("Discard")}
                               onClick={() => useFood(item, "discarded")}
                             >
                               <svg className="ico sm" viewBox="0 0 24 24" aria-hidden="true">
@@ -1371,18 +1037,18 @@ export function Inventory() {
                                 const result = await run("undoFood", { id: item.id });
                                 if (result.ok) {
                                   primary?.focus();
-                                  notify("Last change undone", undefined, "food:" + item.id);
+                                  notify(tr("Last change undone"), undefined, "food:" + item.id);
                                 } else notify(result.error.message);
                               }}
                             >
-                              Undo last change
+                              {tr("Undo last change")}
                             </Button>
                           )}
                         </td>
                       </>
                     ) : (
-                      <td data-l="Status">
-                        <Badge>{item.status === "consumed" ? "Used" : "Discarded"}</Badge>
+                      <td data-l={tr("Status")}>
+                        <Badge>{item.status === "consumed" ? tr("Used") : tr("Discarded")}</Badge>
                       </td>
                     )}
                   </tr>
@@ -1393,13 +1059,13 @@ export function Inventory() {
         </div>
       ) : (
         <Empty
-          title={hasTrackedFood ? "Nothing here right now." : "Nothing tracked yet"}
-          text={hasTrackedFood ? undefined : "Add food to track the dates on your packs."}
+          title={hasTrackedFood ? tr("Nothing here right now.") : tr("Nothing tracked yet")}
+          text={hasTrackedFood ? undefined : tr("Add food to track the dates on your packs.")}
         />
       )}
       {!selected && <PageNavigation />}
       <p className="hintline">
-        Reminders appear in FreshSave. <Link to="/profile">Change preferences</Link>
+        {tr("Reminders appear in FreshSave.")} <Link to="/profile">{tr("Change preferences")}</Link>
       </p>
     </>
   );

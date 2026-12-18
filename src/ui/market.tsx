@@ -1,5 +1,5 @@
+import { tr } from "../locale.ts";
 import { Select, SlidingLabel } from "./select.tsx";
-import { AreaSearch } from "./area-search.tsx";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { CATEGORIES, catLabel, LOCATIONS, RESCUE_CATS } from "../data.js";
@@ -28,66 +28,20 @@ import { useUI } from "./state.tsx";
 import type { ViewData } from "../services/contracts.ts";
 
 export function MarketSearch() {
-  const { data, mode, read, run, distance, setDistance, dialog, notify } = useUI();
+  const { data, mode, read, run, distance, setDistance, dialog, origin } = useUI();
   const [text, setText] = useState(""),
     [open, setOpen] = useState(false);
   const [matches, setMatches] = useState<ViewData>();
-  const [locationError, setLocationError] = useState("");
   const searchBox = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
-  const locationRequest = useRef(0);
-  const [locating, setLocating] = useState(false);
   const navigate = useNavigate(),
     location = useLocation();
   const query = new URLSearchParams(location.search).get("q") || "";
-  useEffect(
-    () => () => {
-      locationRequest.current++;
-    },
-    [],
-  );
-  function useMyLocation() {
-    const fallback = () => notify("Couldn’t access your location. Choose your area manually.");
-    if (!navigator.geolocation) {
-      fallback();
-      return;
-    }
-    const request = ++locationRequest.current;
-    setLocationError("");
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      async ({ coords }) => {
-        if (request !== locationRequest.current) return;
-        const distance = (area: (typeof LOCATIONS)[number]) =>
-          111.2 *
-          Math.hypot(
-            area.ll[0] - coords.latitude,
-            (area.ll[1] - coords.longitude) * Math.cos((coords.latitude * Math.PI) / 180),
-          );
-        const closest = LOCATIONS.reduce((a, b) => (distance(a) <= distance(b) ? a : b));
-        // The available neighborhoods represent an approximate, local pilot area.
-        if (distance(closest) > 10) {
-          setLocating(false);
-          setLocationError("You’re outside our current coverage. Choose an area to browse.");
-          return;
-        }
-        const result = await run("area", { id: closest.id });
-        if (request !== locationRequest.current) return;
-        setLocating(false);
-        notify(result.ok ? `Showing food near ${closest.short}` : result.error.message);
-      },
-      () => {
-        if (request !== locationRequest.current) return;
-        setLocating(false);
-        fallback();
-      },
-      { timeout: 8000, maximumAge: 600000 },
-    );
-  }
-  function cancelLocationRequest() {
-    locationRequest.current++;
-    setLocating(false);
-    setLocationError("");
+  function resetPage() {
+    const next = new URLSearchParams(location.search);
+    if (!next.has("offset")) return;
+    next.delete("offset");
+    navigate({ search: next.toString() }, { replace: true });
   }
   useEffect(() => setText(query), [query]);
   useEffect(() => {
@@ -111,7 +65,7 @@ export function MarketSearch() {
     if (mode !== "supabase" || !open || !text.trim()) return;
     let active = true;
     const timer = setTimeout(() => {
-      void read({ page: "market", search: text, distance })
+      void read({ page: "market", search: text, distance, origin })
         .then((result) => {
           if (active) setMatches(result);
         })
@@ -123,13 +77,20 @@ export function MarketSearch() {
       clearTimeout(timer);
       active = false;
     };
-  }, [mode, open, text, distance, read, data.area]);
-  const suggestions = browse(mode === "supabase" && matches ? matches : data, text, distance);
+  }, [mode, open, text, distance, origin, read, data.area]);
+  const suggestions = browse(
+    mode === "supabase" && matches ? { ...matches, origin } : data,
+    text,
+    distance,
+  );
   function search(value: string) {
     setText(value);
     setOpen(false);
     void run("recentSearch", { query: value });
-    navigate("/market?" + new URLSearchParams({ browse: "1", q: value }));
+    const next = new URLSearchParams(location.search);
+    next.delete("offset");
+    next.set("q", value);
+    navigate("/market?" + next);
   }
   return (
     <div className="hdr-search">
@@ -155,10 +116,10 @@ export function MarketSearch() {
             <input
               id="q"
               ref={searchInput}
-              aria-label="Search listings"
+              aria-label={tr("Search listings")}
               autoComplete="off"
               value={text}
-              placeholder="Search sealed food near you…"
+              placeholder={tr("Search sealed food near you…")}
               onFocus={() => setOpen(true)}
               onClick={() => setOpen(true)}
               onChange={(event) => {
@@ -167,14 +128,37 @@ export function MarketSearch() {
               }}
             />
             <button className="go" type="submit">
-              Search
+              {tr("Search")}
             </button>
+            {location.pathname === "/market" && (
+              <button
+                type="button"
+                className="filter-trigger"
+                aria-label={tr("Filters")}
+                aria-controls="filters"
+                data-active={/[?&](min|max|expiry)=/.test(location.search)}
+                onClick={(event) => {
+                  event.currentTarget.focus();
+                  setOpen(false);
+                  (document.getElementById("filters") as HTMLDialogElement)?.showModal();
+                }}
+              >
+                <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 7h5m4 0h9M3 17h10m4 0h4" />
+                  <circle cx="10" cy="7" r="2" />
+                  <circle cx="15" cy="17" r="2" />
+                </svg>
+              </button>
+            )}
           </form>
           <div className={"sdrop" + (open ? " open" : "")} id="sdrop">
             {text ? (
               <>
                 <Button className="row" onClick={() => search(text)}>
-                  <span className="search-query">Search “{text}”</span>
+                  <span className="search-query">
+                    {tr("Search “")}
+                    {text}”
+                  </span>
                 </Button>
                 {suggestions.slice(0, 5).map((item) => (
                   <Link key={item.id} className="row" to={"/item/" + item.id}>
@@ -183,14 +167,14 @@ export function MarketSearch() {
                   </Link>
                 ))}
                 {!suggestions.length && (
-                  <p className="mute px-4 py-2">No matching listings nearby.</p>
+                  <p className="mute px-4 py-2">{tr("No matching listings nearby.")}</p>
                 )}
               </>
             ) : (
               <>
                 {!!data.recent.length && (
                   <h6>
-                    Recent searches
+                    {tr("Recent searches")}
                     <Button
                       className="link"
                       onClick={() => {
@@ -198,7 +182,7 @@ export function MarketSearch() {
                         void run("clearSearch", undefined);
                       }}
                     >
-                      Clear
+                      {tr("Clear")}
                     </Button>
                   </h6>
                 )}
@@ -207,15 +191,20 @@ export function MarketSearch() {
                     {value}
                   </Button>
                 ))}
-                <h6>Browse by category</h6>
+                <h6>{tr("Browse by category")}</h6>
                 {CATEGORIES.filter((category) => RESCUE_CATS.includes(category.id)).map(
                   (category) => (
                     <Link
                       className="row"
                       key={category.id}
-                      to={"/market?browse=1&cat=" + category.id}
+                      to={(() => {
+                        const next = new URLSearchParams(location.search);
+                        next.delete("offset");
+                        next.set("cat", category.id);
+                        return { pathname: "/market", search: next.toString() };
+                      })()}
                     >
-                      {category.label}
+                      {tr(category.label)}
                     </Link>
                   ),
                 )}
@@ -224,65 +213,118 @@ export function MarketSearch() {
           </div>
         </div>
         <div className="locgrp">
-          <AreaSearch inline onBegin={cancelLocationRequest} />
           <Button
             className="hbtn locbtn locbtn-mobile"
             act="loc"
             onClick={(event) => {
               event.currentTarget.focus();
-              cancelLocationRequest();
-              dialog(<AreaPicker />);
+              dialog(<AreaPicker resetPage={resetPage} />);
             }}
           >
             <span className="lt">
-              <small>Your area</small>
-              <SlidingLabel id="locName" text={areaOf(data).short} />
+              <small>{tr("Your area")}</small>
+              <SlidingLabel
+                id="locName"
+                text={origin ? tr("Current location") : areaOf(data).short}
+              />
             </span>
-          </Button>
-          <Button
-            className="hbtn locate-btn"
-            act="use-location"
-            pending={locating}
-            onClick={useMyLocation}
-          >
-            {locating ? "Locating…" : "Use my location"}
           </Button>
           <Select
             className="sel distsel"
             id="hdr-dist"
-            aria-label="Approximate distance"
+            aria-label={tr("Approximate distance")}
             value={distance}
-            onChange={(event) =>
-              setDistance(event.target.value === "all" ? "all" : Number(event.target.value))
-            }
+            onChange={(event) => {
+              resetPage();
+              setDistance(event.target.value === "all" ? "all" : Number(event.target.value));
+            }}
           >
-            {[2, 5, 10, "all"].map((value) => (
+            {["all", 2, 5, 10].map((value) => (
               <option key={value} value={value}>
-                {value === "all" ? "Show all" : `Within ~${value} km`}
+                {value === "all" ? tr("Show all") : `${tr("Within")} ~${value} km`}
               </option>
             ))}
           </Select>
         </div>
-        {locationError && (
-          <p className="market-location-note" role="status">
-            {locationError}
-          </p>
-        )}
       </div>
     </div>
   );
 }
 
-function AreaPicker() {
-  const { close } = useUI();
+function AreaPicker({ resetPage }: { resetPage: () => void }) {
+  const { run, close, setOrigin, notify } = useUI();
+  const locationRequest = useRef(0);
+  const [locating, setLocating] = useState(false);
+  useEffect(
+    () => () => {
+      locationRequest.current++;
+    },
+    [],
+  );
+  function useMyLocation() {
+    const fallback = () => notify(tr("Couldn’t access your location. Choose your area manually."));
+    if (!navigator.geolocation) {
+      fallback();
+      return;
+    }
+    const request = ++locationRequest.current;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        if (request !== locationRequest.current) return;
+        resetPage();
+        setOrigin([coords.latitude, coords.longitude]);
+        setLocating(false);
+        close();
+      },
+      () => {
+        if (request !== locationRequest.current) return;
+        setLocating(false);
+        fallback();
+      },
+      { timeout: 8000, maximumAge: 600000 },
+    );
+  }
+  function cancelLocationRequest() {
+    locationRequest.current++;
+    setLocating(false);
+  }
   return (
     <>
-      <h3 id="m-title">Choose your area</h3>
-      <p className="mute">Distances are approximate and based on your selected neighbourhood.</p>
-      <AreaSearch onSelected={close} />
-      <div className="macts">
-        <Button className="btn sec" onClick={close}>
-          Close
+      <div className="flex items-center justify-between">
+        <h3 id="m-title">{tr("Choose your area")}</h3>
+        <Button
+          className="hbtn"
+          aria-label={tr("Close")}
+          onClick={() => {
+            cancelLocationRequest();
+            close();
+          }}
+        >
+          ×
+        </Button>
+      </div>
+      <div className="grid gap-2 mt-4" style={{ gridTemplateColumns: "1fr" }}>
+        {LOCATIONS.map((a) => (
+          <Button
+            key={a.id}
+            className="btn sec"
+            act="setloc"
+            data-id={a.id}
+            onClick={async () => {
+              cancelLocationRequest();
+              const result = await run("area", { id: a.id });
+              if (!result.ok) return notify(result.error.message);
+              resetPage();
+              setOrigin();
+              close();
+            }}
+          >
+            {a.name}
+          </Button>
+        ))}
+        <Button act="use-location" pending={locating} onClick={useMyLocation}>
+          {tr("Use my location")}
         </Button>
       </div>
     </>
@@ -291,8 +333,7 @@ function AreaPicker() {
 
 export function Market() {
   const { data, distance, setDistance } = useUI();
-  const [params, setParams] = useSearchParams(),
-    [filters, setFilters] = useState(false);
+  const [params, setParams] = useSearchParams();
   const filterDrawer = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const mobile = window.matchMedia("(max-width: 1024px)");
@@ -308,7 +349,6 @@ export function Market() {
   const category = params.get("cat"),
     search = params.get("q") || "",
     sort = params.get("sort") || "near";
-  const isHome = !params.has("browse") && !category && !search;
   const nearby = browse(data, search, distance);
   const today = Date.now(),
     results = nearby.filter(
@@ -335,43 +375,7 @@ export function Market() {
       ))}
     </div>
   );
-  const filtered = !!category || !!min || !!max || expiry !== "all";
-  const noResults = (
-    <Empty
-      title="No listings match right now."
-      text={
-        search
-          ? "Clear the search to see offers with your current filters."
-          : filtered
-            ? "Try removing your filters."
-            : "Try another area or widen the distance."
-      }
-    >
-      {search ? (
-        <Button onClick={() => update("q", "")}>Clear search</Button>
-      ) : filtered ? (
-        <Button onClick={reset}>Reset filters</Button>
-      ) : (
-        <>
-          {distance !== "all" && Number(distance) < 10 && (
-            <Button act="setdist" data-v="10" onClick={() => setDistance(10)}>
-              Widen to ~10 km
-            </Button>
-          )}
-          {distance !== "all" && (
-            <Button
-              act="setdist"
-              data-v="all"
-              className="btn sec"
-              onClick={() => setDistance("all")}
-            >
-              Show all distances
-            </Button>
-          )}
-        </>
-      )}
-    </Empty>
-  );
+  const noResults = <Empty title={tr("No listings match right now.")} />;
   function update(name: string, value: string) {
     const next = new URLSearchParams(params);
     if (name !== "offset") next.delete("offset");
@@ -380,63 +384,11 @@ export function Market() {
     setParams(next);
   }
   function reset() {
-    setDistance(5);
-    setParams({ browse: "1" });
+    const next = new URLSearchParams(params);
+    for (const key of ["min", "max", "expiry", "sort", "offset"]) next.delete(key);
+    setDistance("all");
+    setParams(next);
   }
-
-  if (isHome)
-    return (
-      <div id="home">
-        <div className="wrap market-home">
-          <header className="market-intro">
-            <h1>Find food</h1>
-          </header>
-          <section className="market-offers" aria-labelledby="nearby-heading">
-            <div className="sec-h">
-              <div>
-                <h2 id="nearby-heading">Near {areaOf(data).short}</h2>
-                <p>Nearest first · distances are approximate</p>
-              </div>
-              <Button className="link" act="seeall" onClick={() => setParams({ browse: "1" })}>
-                Browse all
-              </Button>
-            </div>
-            {nearby.length ? cards(nearby.slice(0, 8)) : noResults}
-          </section>
-        </div>
-        <section className="band alt">
-          <div className="wrap">
-            <Disclosure title="How pickup works" className="flat">
-              <ol className="how">
-                <li>
-                  <b>1</b>
-                  <div>
-                    <h3>Reserve</h3>
-                    <p>Choose a quantity.</p>
-                  </div>
-                </li>
-                <li>
-                  <b>2</b>
-                  <div>
-                    <h3>Seller accepts</h3>
-                    <p>During the seller’s pickup hours.</p>
-                  </div>
-                </li>
-                <li>
-                  <b>3</b>
-                  <div>
-                    <h3>Collect and pay</h3>
-                    <p>Show your pickup code at the shop.</p>
-                  </div>
-                </li>
-              </ol>
-            </Disclosure>
-            <p className="rescue-note">Check the seal and printed date at pickup.</p>
-          </div>
-        </section>
-      </div>
-    );
-
   return (
     <div className="wrap">
       <section className="browse">
@@ -444,40 +396,39 @@ export function Market() {
           ref={filterDrawer}
           className="filters"
           id="filters"
-          aria-label="Filters"
-          role={filters ? undefined : "complementary"}
-          onClose={() => setFilters(false)}
+          aria-label={tr("Filters")}
+
           onClick={(event) => {
-            if (!filters || event.target !== event.currentTarget) return;
+            if (event.target !== event.currentTarget) return;
             const bounds = event.currentTarget.getBoundingClientRect();
             if (event.clientX >= bounds.right) event.currentTarget.close();
           }}
         >
           <div className="fgrp fhead">
-            <b>Filters</b>
+            <b>{tr("Filters")}</b>
             <Button className="link sm" act="freset" onClick={reset}>
-              Reset filters
+              {tr("Reset filters")}
             </Button>
-            <Button className="link sm mobile-only" onClick={() => filterDrawer.current?.close()}>
-              Close
+            <Button className="link sm" onClick={() => filterDrawer.current?.close()}>
+              {tr("Close")}
             </Button>
           </div>
           <div className="fgrp filter-fields">
             <label className="filter-date">
-              Date on pack{" "}
+              {tr("Date on pack")}{" "}
               <Select
                 data-f="expiry"
                 value={expiry}
                 onChange={(event) => update("expiry", event.target.value)}
               >
-                <option value="all">Any date</option>
-                <option value="3">Within 3 days</option>
-                <option value="7">Within 7 days</option>
+                <option value="all">{tr("Any date")}</option>
+                <option value="3">{tr("Within 3 days")}</option>
+                <option value="7">{tr("Within 7 days")}</option>
               </Select>
             </label>
             <div className="pricefields">
               <label>
-                <span>Min (RM)</span>
+                <span>{tr("Min (RM)")}</span>
                 <input
                   type="number"
                   min={0}
@@ -487,7 +438,7 @@ export function Market() {
                 />
               </label>
               <label>
-                <span>Max (RM)</span>
+                <span>{tr("Max (RM)")}</span>
                 <input
                   type="number"
                   min={0}
@@ -499,7 +450,7 @@ export function Market() {
             </div>
             <div className="pills">
               {[
-                ["", "5", "Up to RM5"],
+                ["", "5", tr("Up to RM5")],
                 ["5", "10", "RM5–RM10"],
                 ["10", "20", "RM10–RM20"],
                 ["20", "", "RM20+"],
@@ -523,58 +474,14 @@ export function Market() {
               ))}
             </div>
           </div>
-          <div className="fgrp mobile-only filter-actions">
+          <div className="fgrp filter-actions">
             <Button className="btn block" onClick={() => filterDrawer.current?.close()}>
-              Show {results.length} {results.length === 1 ? "result" : "results"}
+              {tr("Show")} {results.length} {results.length === 1 ? "result" : "results"}
             </Button>
           </div>
         </dialog>
         <div id="results">
-          <div className="toolbar">
-            <b>
-              {results.length} listings near {areaOf(data).short}
-            </b>
-            <Button
-              className="btn sec sm filter-toggle"
-              aria-expanded={filters}
-              aria-controls="filters"
-              onClick={(event) => {
-                event.currentTarget.focus();
-                filterDrawer.current?.showModal();
-                setFilters(true);
-              }}
-            >
-              Filters
-            </Button>
-            <label className="mute sm" htmlFor="sort">
-              Sort by
-            </label>
-            <Select
-              className="sel"
-              id="sort"
-              value={sort}
-              onChange={(event) => update("sort", event.target.value)}
-            >
-              {[
-                ["near", "Nearest first"],
-                ["collect", "Collect soonest"],
-                ["low", "Lowest price"],
-                ["disc", "Highest discount"],
-                ["new", "Newest listings"],
-                ["exp", "Date soonest"],
-              ].map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="tags">
-            {search && <span className="tag">“{search}”</span>}
-            {category && <span className="tag">{catLabel(category)}</span>}
-            {min && <span className="tag">From RM{min}</span>}
-            {max && <span className="tag">Up to RM{max}</span>}
-          </div>
+          <h1 className="sr-only">{tr("Find food")}</h1>
           {results.length ? cards(results) : noResults}
           <PageNavigation />
         </div>
@@ -596,9 +503,9 @@ export function Item() {
   const listing = data.listings.find((item) => item.id === id);
   if (!listing || listing.status === "removed")
     return (
-      <Empty title="Listing not available">
+      <Empty title={tr("Listing not available")}>
         <Link className="btn" to="/market">
-          Back to marketplace
+          {tr("Back to marketplace")}
         </Link>
       </Empty>
     );
@@ -622,8 +529,8 @@ export function Item() {
     .filter((item) => item.cat === listing.cat && item.seller !== listing.seller)
     .slice(0, 4);
   const sections = [
-    [seller ? "More from " + seller.name : "More from this seller", moreFromSeller],
-    ["Similar nearby", similar],
+    [seller ? "More from " + seller.name : tr("More from this seller"), moreFromSeller],
+    [tr("Similar nearby"), similar],
   ] as const;
   const myRequests = data.reservations.filter(
     (record) =>
@@ -655,37 +562,44 @@ export function Item() {
     const requestId = crypto.randomUUID();
     dialog(
       <Confirm
-        title="Request this reservation?"
-        action="Request reservation"
-        pendingLabel="Requesting…"
+        title={tr("Request this reservation?")}
+        action={tr("Request reservation")}
+        pendingLabel={tr("Requesting…")}
         submit={async () => {
-          const result = await run("reserveListing", { id: listing.id, qty: count, requestId });
+          const result = await run("reserveListing", {
+            id: listing.id,
+            qty: count,
+            requestId,
+            pickupAddress: seller?.area,
+            pickupPin: seller?.pin ?? null,
+          });
           if (result.ok) navigate("/reservation/" + result.value);
           return result;
         }}
       >
         <dl className="deflist tight">
-          <dt>Total</dt>
+          <dt>{tr("Total")}</dt>
           <dd>{rm(listing.price * count)} · pay at pickup</dd>
-          <dt>Listing cutoff</dt>
+          <dt>{tr("Quantity")}</dt>
+          <dd>{count}</dd>
+          <dt>{tr("Listing cutoff")}</dt>
           <dd>{formatDeadline(listingCutoff(listing))}</dd>
-          <dt>Seller responds by</dt>
+          <dt>{tr("Seller responds by")}</dt>
           <dd>{formatDeadline(respondBy)}</dd>
         </dl>
         <p>
-          Your request holds the selected units. Response time counts during pickup hours. If
-          accepted, you’ll get a 4-digit pickup code and your own pickup deadline, which may be
-          earlier than the listing cutoff. The agreed price and pickup details are locked for this
-          reservation.
+          {tr(
+            "Your request holds the selected units. Response time counts during pickup hours. If accepted, you’ll get a 4-digit pickup code and your own pickup deadline, which may be earlier than the listing cutoff. The agreed price and pickup details are locked for this reservation.",
+          )}
         </p>
         <div className="pickup-safety">
           <div>
             <svg className="ico sm" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 3 2.5 20h19L12 3Z M12 9v4 M12 16v.1" />
             </svg>
-            <h3>Food safety · Seller-declared, unverified</h3>
+            <h3>{tr("Food safety · Seller-declared, unverified")}</h3>
           </div>
-          <p>At pickup, check the seal, printed date, and allergen label.</p>
+          <p>{tr("At pickup, check the seal, printed date, and allergen label.")}</p>
         </div>
       </Confirm>,
     );
@@ -693,7 +607,7 @@ export function Item() {
   return (
     <>
       <div className="crumbs">
-        <Link to="/market">Find food</Link> › {catLabel(listing.cat)}
+        <Link to="/market">{tr("Find food")}</Link> › {tr(catLabel(listing.cat))}
       </div>
       <article className="detail product-detail">
         <header className="product-heading">
@@ -702,14 +616,22 @@ export function Item() {
             <b>{rm(listing.price)}</b> <s>{rm(listing.orig)}</s>
           </div>
         </header>
+        <section className="box product-description">
+          <h2>{tr("Description")}</h2>
+          <p>{listing.desc}</p>
+        </section>
         <section className="box pickup-panel" aria-labelledby="pickup-heading">
-          <h2 id="pickup-heading">Reserve for pickup</h2>
+          <h2 id="pickup-heading">{tr("Reserve for pickup")}</h2>
           <dl className="deflist tight pickup-facts">
             <dt>{dateWord(listing.expiryType)}</dt>
             <dd>
               <b>{formatDate(listing.expiry)}</b>
             </dd>
-            <dt>Listing cutoff</dt>
+            <dt>{tr("Quantity")}</dt>
+            <dd>
+              {ledger.avail} {tr("available")}
+            </dd>
+            <dt>{tr("Listing cutoff")}</dt>
             <dd>
               <b>{formatDeadline(listingCutoff(listing))}</b>
               <br />
@@ -717,47 +639,56 @@ export function Item() {
             </dd>
             {seller && (
               <>
-                <dt className="pickup-wide">Pickup</dt>
+                <dt className="pickup-wide">{tr("Pickup")}</dt>
                 <dd className="pickup-wide">
-                  {seller.name}
-                  <br />
-                  {seller.area}
+                  {seller.pin ? (
+                    <a
+                      className="link"
+                      href={
+                        "https://www.google.com/maps/search/?api=1&query=" + seller.pin.join(",")
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {seller.area}
+                    </a>
+                  ) : (
+                    seller.area
+                  )}
                 </dd>
               </>
             )}
-            <dt className="pickup-wide">Instructions</dt>
+            <dt className="pickup-wide">{tr("Instructions")}</dt>
             <dd className="pickup-wide">{listing.instr}</dd>
           </dl>
           {myRequests.map((record) => (
             <Note key={record.id}>
-              You reserved {record.qty} ·{" "}
+              {tr("You reserved")} {record.qty} ·{" "}
               <Link className="link" to={"/reservation/" + record.id}>
-                View reservation
+                {tr("View reservation")}
               </Link>
             </Note>
           ))}
           {own ? (
-            <Note>
-              This is your listing. {ledger.avail} units available.{" "}
-              <Link className="link" to="/listings">
-                Manage listings
+            <div className="flex justify-end mt-4">
+              <Link className="btn sec" to={"/sell/" + listing.id}>
+                {tr("Manage")}
               </Link>
-            </Note>
+            </div>
           ) : !live ? (
-            <Note danger>This listing is unavailable.</Note>
+            <Note danger>{tr("This listing is unavailable.")}</Note>
           ) : (
             <>
               <div className="resv-row">
                 <div>
-                  <b>Quantity</b>
-                  <div className="mute sm">{ledger.avail} units available</div>
+                  <b>{tr("Reserve")}</b>
                 </div>
                 <div className="qty">
                   <Button
                     act="qty"
                     data-d="-1"
                     className="hbtn"
-                    aria-label="Decrease quantity"
+                    aria-label={tr("Decrease quantity")}
                     disabled={count <= 1}
                     onClick={(event) => changeQuantity(-1, event.currentTarget)}
                   >
@@ -770,7 +701,7 @@ export function Item() {
                     act="qty"
                     data-d="1"
                     className="hbtn"
-                    aria-label="Increase quantity"
+                    aria-label={tr("Increase quantity")}
                     disabled={count >= ledger.avail}
                     onClick={(event) => changeQuantity(1, event.currentTarget)}
                   >
@@ -779,25 +710,25 @@ export function Item() {
                 </div>
               </div>
               <div className="total">
-                <span>Total · pay in person</span>
+                <span>{tr("Total · pay in person")}</span>
                 <b>{rm(listing.price * count)}</b>
               </div>
               {tooLate && (
-                <Note danger>Booking has closed. Existing pickups can still go ahead.</Note>
+                <Note danger>{tr("Booking has closed. Existing pickups can still go ahead.")}</Note>
               )}
               <Button act="reserve" className="btn block sage" disabled={tooLate} onClick={reserve}>
-                Reserve
+                {tr("Reserve")}
               </Button>
             </>
           )}
         </section>
         <div className="product-gallery">
           {imgs.length === 0 ? (
-            <div className="no-seller-photo">No seller photo</div>
+            <div className="no-seller-photo">{tr("No seller photo")}</div>
           ) : (
             <div
               role="group"
-              aria-label="Product photos"
+              aria-label={tr("Product photos")}
               onKeyDown={(event) => {
                 if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
                   event.preventDefault();
@@ -814,14 +745,14 @@ export function Item() {
                   <>
                     <Button
                       className="gal-nav l"
-                      aria-label="Previous image"
+                      aria-label={tr("Previous image")}
                       onClick={() => setGallery((gallery + imgs.length - 1) % imgs.length)}
                     >
                       ‹
                     </Button>
                     <Button
                       className="gal-nav r"
-                      aria-label="Next image"
+                      aria-label={tr("Next image")}
                       onClick={() => setGallery((gallery + 1) % imgs.length)}
                     >
                       ›
@@ -853,13 +784,9 @@ export function Item() {
           )}
         </div>
         <div className="product-support">
-          <section className="box">
-            <h2>Description</h2>
-            <p>{listing.desc}</p>
-          </section>
           {seller && (
             <div className="box">
-              <h2>Seller</h2>
+              <h2>{tr("Seller")}</h2>
               <div className="seller">
                 <Avatar name={seller.name} />
                 <div>
@@ -868,7 +795,7 @@ export function Item() {
               </div>
               <div className="row-acts">
                 <Link className="btn sec" to={"/seller/" + seller.id}>
-                  Seller profile
+                  {tr("Seller profile")}
                 </Link>
                 {mode === "demo" && !own && (
                   <Button
@@ -879,7 +806,7 @@ export function Item() {
                       chat();
                     }}
                   >
-                    Try demo chat
+                    {tr("Try demo chat")}
                   </Button>
                 )}
               </div>
@@ -916,9 +843,9 @@ export function Seller() {
   const store = data.stores[id || ""];
   if (!store)
     return (
-      <Empty title="Seller not found">
+      <Empty title={tr("Seller not found")}>
         <Link className="btn" to="/market">
-          Back to marketplace
+          {tr("Back to marketplace")}
         </Link>
       </Empty>
     );
@@ -938,7 +865,7 @@ export function Seller() {
                 navigate("?chat=" + store.id);
               }}
             >
-              Try demo chat
+              {tr("Try demo chat")}
             </Button>
           )
         }
@@ -951,14 +878,16 @@ export function Seller() {
             <br />
             {store.hours}
             <p className="mute">
-              {store.sample ? "Fictional sample seller" : "Unverified retailer"} · ≈
-              {distanceTo(data, store.id)} km away
+              {store.sample ? tr("Fictional sample seller") : tr("Unverified retailer")}
+              {Number.isFinite(distanceTo(data, store.id)) && (
+                <> · ≈{distanceTo(data, store.id).toFixed(1)} km away</>
+              )}
             </p>
           </div>
         </div>
       </div>
       <section className="sect">
-        <h2>Available listings</h2>
+        <h2>{tr("Available listings")}</h2>
         {listings.length ? (
           <div className="grid">
             {listings.map((listing) => (
@@ -966,7 +895,7 @@ export function Seller() {
             ))}
           </div>
         ) : (
-          <Empty title="No live listings right now" />
+          <Empty title={tr("No live listings right now")} />
         )}
       </section>
     </>
@@ -1002,7 +931,7 @@ export function Inbox({ sellerId, close }: { sellerId: string; close: () => void
     <dialog
       ref={panel}
       className="drawer"
-      aria-label="Demo messages"
+      aria-label={tr("Demo messages")}
       onCancel={(event) => {
         event.preventDefault();
         close();
@@ -1028,9 +957,9 @@ export function Inbox({ sellerId, close }: { sellerId: string; close: () => void
       <div className="dh">
         <div className="t">
           <b>{data.stores[sellerId]?.name || "Demo messages"}</b>
-          {data.stores[sellerId] && <small>Demo chat</small>}
+          {data.stores[sellerId] && <small>{tr("Demo chat")}</small>}
         </div>
-        <Button act="closechat" className="hbtn" aria-label="Close messages" onClick={close}>
+        <Button act="closechat" className="hbtn" aria-label={tr("Close messages")} onClick={close}>
           ×
         </Button>
       </div>
@@ -1045,8 +974,8 @@ export function Inbox({ sellerId, close }: { sellerId: string; close: () => void
           </div>
           <div className="quick">
             {[
-              "Is this still available?",
-              "What time can I collect?",
+              tr("Is this still available?"),
+              tr("What time can I collect?"),
               "I’m on my way to collect.",
             ].map((text) => (
               <Button
@@ -1059,9 +988,14 @@ export function Inbox({ sellerId, close }: { sellerId: string; close: () => void
             ))}
           </div>
           <form className="cform" onSubmit={send}>
-            <input id="cmsg" name="message" aria-label="Message" placeholder="Write a message…" />
+            <input
+              id="cmsg"
+              name="message"
+              aria-label={tr("Message")}
+              placeholder={tr("Write a message…")}
+            />
             <button type="submit" className="btn">
-              Send
+              {tr("Send")}
             </button>
           </form>
         </>
@@ -1082,7 +1016,7 @@ export function Inbox({ sellerId, close }: { sellerId: string; close: () => void
               </Button>
             ))
           ) : (
-            <p className="mute p-6">No conversations yet.</p>
+            <p className="mute p-6">{tr("No conversations yet.")}</p>
           )}
         </div>
       )}

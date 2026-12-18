@@ -15,25 +15,25 @@ Vercel can require an initial Production deployment for a new project. With the 
 
 ## Provision staging testers
 
-Create a buyer, retailer, and unrelated buyer in Supabase Auth using unique test emails and strong unique passwords. Confirm those test users and provision their FreshSave profiles in the staging SQL editor. Replace the three emails with the actual test emails first.
+Create a buyer, seller, and unrelated buyer in Supabase Auth using unique test emails and strong unique passwords. Confirm those test users and provision their FreshSave profiles in the staging SQL editor. Replace the three emails with the actual test emails first.
 
 ```sql
 begin;
 
-insert into public.profiles (id, role, name, loc, onboard)
-select u.id, v.role::public.account_role, v.name, 'bangsar', false
+insert into public.profiles (id, name, loc, onboard)
+select u.id, v.name, 'bangsar', false
 from auth.users u
 join (values
-  ('buyer@example.test', 'individual', 'Staging Buyer'),
-  ('retailer@example.test', 'retailer', 'Staging Retailer'),
-  ('second-buyer@example.test', 'individual', 'Second Staging Buyer')
-) v(email, role, name) on lower(u.email) = v.email
+  ('buyer@example.test', 'Staging Buyer'),
+  ('seller@example.test', 'Staging Seller'),
+  ('second-buyer@example.test', 'Second Staging Buyer')
+) v(email, name) on lower(u.email) = v.email
 on conflict (id) do nothing;
 
 insert into public.stores (id, name, address, x, y)
 select p.id, 'Staging Test Pantry', 'Staging pickup counter, Bangsar', 0.4, 0.3
 from public.profiles p join auth.users u on u.id = p.id
-where lower(u.email) = 'retailer@example.test' and p.role = 'retailer'
+where lower(u.email) = 'seller@example.test'
 on conflict (id) do nothing;
 
 commit;
@@ -41,35 +41,26 @@ commit;
 
 ## Test gate
 
-- Sign in to the protected preview, then use separate browser profiles for the FreshSave buyer and retailer. As the retailer, record, count, publish, and put aside sealed test stock. As the buyer, reserve a unit. Accept as the retailer, retrieve the pickup code as the buyer, and complete handover as the retailer. Confirm the ledger and add the collected food to the buyer's inventory.
-- Check that the unrelated buyer cannot read or modify the reservation and that the retailer cannot read the buyer's pickup code. Verify a last-unit race and a retried reservation against staging test stock. Check private photo access and the `freshsave-reservation-expiry` run in Supabase Cron.
-- On the hosted URL, verify email confirmation and password reset in the initiating browser. Verify uploading and scanning a label on a physical phone as part of staging sign-off.
+- Sign in to the protected preview, then use separate browser profiles for the FreshSave buyer and seller. As the seller, open **Sell food**, add the product and a photo, set the units aside, and publish. As the buyer, reserve a unit. Accept as the seller, retrieve the pickup code as the buyer, and complete handover as the seller. Confirm the ledger and add the collected food to the buyer's inventory.
+- Check that the unrelated buyer cannot read or modify the reservation and that the seller cannot read the buyer's pickup code. Verify a last-unit race and a retried reservation against staging test stock. Check private photo access and the `freshsave-reservation-expiry` run in Supabase Cron.
+- On the hosted URL, verify email confirmation and password reset in the initiating browser. Verify barcode scanning and manual date entry on a physical phone.
 
 The script `pnpm test:e2e:supabase` writes local fixtures and expects their fixed IDs. Use it with the disposable local test stack. Use the provisioned users and staging stock for the hosted test gate.
 
-## Public sign-up and retailer applications
+## Unified accounts
 
-Personal accounts can buy after email confirmation and can publish sealed-food listings after entering a public seller name and pickup location. Open **My food → Sell food** or **Account menu → My listings**. Personal listings use the same date, photo, availability and pickup rules as retailer listings. Batch counting and store stock tools require an approved retailer account.
+Email confirmation gives users access to the same account for tracking, buying, and selling. Set up a public pickup point from **Sell food** before publishing the first listing.
 
-Retailer sign-up creates a personal account and submits the store application when the email is confirmed. Review the submitted name, neighbourhood, and pickup address in the intended project's SQL Editor. Once the store is approved, run the approval function with the applicant's user ID. The role and store update together.
-
-```sql
-select a.user_id, u.email, a.contact_name, a.store_name, a.pickup_address, a.loc, a.submitted_at
-from freshsave_private.retailer_applications a
-join auth.users u on u.id = a.user_id
-where a.approved_at is null
-order by a.submitted_at;
-
-select public.freshsave_approve_retailer('<approved-user-id>'::uuid);
-```
-
-## Gemini label scanning
-
-1. Apply the scan quota migration to the staging Supabase project, then deploy `extract-label-date` with `pnpm exec supabase functions deploy extract-label-date --remote=<staging-ref>`. The function validates the FreshSave Auth session and limits scans to 12 per buyer and 60 per project per UTC day.
-2. In the staging project’s **Edge Functions → Secrets**, save `GEMINI_API_KEY` with the Google AI Studio key. The trial also accepts `TRIAL_KEY` when `GEMINI_API_KEY` is empty. The preview build needs only `VITE_GEMINI_LABEL_SCAN=true`. Set it on the preview deployment to enable Gemini or omit it to use local OCR. The Gemini key belongs in Supabase.
-3. Use the Google free tier for sample labels. FreshSave sends the camera guide crop or uploaded image to Google for extraction and keeps the scan request out of database records. The buyer reviews the result before saving. A month-only scan leaves the date field blank because the current inventory record requires a day.
-4. Test `31 12 2027`, `23DEC26`, and a pack marked `MFG 03/25` and `EXP 03/27`. Check camera, upload, retry, manual entry, and an unavailable provider. In retailer **Add stock**, test both catalogue paths and confirm the printed batch date by hand.
-
-[Supabase Edge Function secrets](https://supabase.com/docs/guides/functions/secrets) · [Gemini pricing and data use](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
+Apply the account migration before deploying the matching frontend. Verify that a seller with an existing login can open their listings and complete a booking made before the migration. Check that only unallocated stock appears in **My food**. After releasing the matching frontend, remove the retired label-scanning Edge Function and its Gemini secrets from that project.
 
 [Vercel Preview deployment](https://vercel.com/docs/projects/deploy-from-cli) · [Vercel Deployment Protection](https://vercel.com/docs/deployment-protection) · [Supabase migrations](https://supabase.com/docs/guides/deployment/database-migrations) · [Supabase Auth redirects](https://supabase.com/docs/guides/auth/redirect-urls)
+
+## Pickup locations and linked inventory
+
+Use a dedicated Geoapify project for the pickup map. In [My Projects](https://myprojects.geoapify.com/), create a project and open **API Keys**. Restrict the browser key to the exact local and deployment origins in use. Add it as `VITE_GEOAPIFY_KEY` in the ignored `.env.local` and the Vercel Preview environment. Restart Vite or rebuild the Preview. Browser keys are visible in the client, so keep the origin restrictions in place. With no key, sellers use written pickup addresses.
+
+Before promoting a build, search for Bangsar, SS2 and Cheras, adjust the marker and confirm the public pickup point. Check that it survives reload. Deny device location and verify manual selection works. Change the pickup point after a booking and check that the booked address stays unchanged.
+
+Run `node tests/linked-stock.mjs` against the local Supabase test stack with the same environment as `tests/e2e-supabase.mjs`. It creates five units, lists three, completes one pickup, closes the listing twice and checks that four units remain. Run SQL fixture assertions before browser journeys because the journeys create inventory and alerts.
+
+To exercise the map offline, start a separate demo Vite process with `VITE_GEOAPIFY_KEY=fixture` and set `E2E_BASE_URL` to that process. Run `node tests/pickup-map.mjs`. This uses a simulated place and blocks remote tiles. It does not verify provider access.

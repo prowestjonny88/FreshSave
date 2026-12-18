@@ -2,6 +2,7 @@ import { pastCollectionDate, storeTime, type DateType, type PickupWindow } from 
 
 export type Role = "individual" | "retailer";
 export interface Preferences {
+  language?: "ms"|"en";
   d7: boolean;
   d3: boolean;
   d1: boolean;
@@ -21,6 +22,7 @@ export interface Profile {
   prefs: Preferences;
 }
 export interface Store {
+  pin?: [number,number];
   id: string;
   role: Role;
   name: string;
@@ -37,6 +39,7 @@ export interface Store {
   pickupReady?: boolean;
 }
 export interface FoodInput {
+  expectedQty?: number;
   name: string;
   cat: string;
   qty: number;
@@ -72,6 +75,7 @@ export interface InventoryItem extends ProductRecord {
 }
 export interface Batch extends ProductRecord {
   recorded: string;
+  transferred?: number;
   verify: "unverified" | "listed" | "dismissed";
   counted?: number;
   verifiedAt?: number | null;
@@ -90,6 +94,7 @@ export interface ListingTerms {
   instr: string;
 }
 export interface Listing extends ListingTerms {
+  linked?: boolean; sourceId?:string; publishId?:string; returned?:boolean;
   id: string;
   seller: string;
   batchId?: string;
@@ -111,7 +116,7 @@ export interface BookedTerms extends ListingTerms {
   sellerId: string;
   sellerName: string;
   sellerRole: Role;
-  sellerArea: string;
+  sellerArea: string; sellerPin?:[number,number];
   sellerHours: string;
   window: PickupWindow;
   batchId: string | null;
@@ -165,7 +170,9 @@ export interface UnitLedger {
   avail: number;
 }
 export interface ListingInput {
+  sourceId?:string; publishNow?:boolean; publishId?:string;
   batchId?: string;
+  setAside?: boolean;
   name: string;
   cat: string;
   desc: string;
@@ -269,6 +276,6 @@ export function batchStock(
     handed,
     removed,
     offered,
-    listable: Math.max(0, batch.qty - handed - removed - offered),
+    listable: Math.max(0, batch.qty - (batch.transferred ?? 0) - handed - removed - offered),
   };
 }

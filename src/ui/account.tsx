@@ -1,10 +1,11 @@
+import {tr,language,selectLanguage,type Language} from "../locale.ts";
 import { Select } from "./select.tsx";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { CATEGORIES, ELIGIBILITY, LOCATIONS, photo } from "../data.js";
-import { listingLedger, type Preferences } from "../domain/model.ts";
+import { type Preferences } from "../domain/model.ts";
 import { handoverMetrics } from "../domain/activity.ts";
-import { listingStatus, needsToday } from "../domain/selectors.ts";
+import { needsToday } from "../domain/selectors.ts";
 import { DAY, daysUntil, STORE_ZONE } from "../domain/time.ts";
 import {
   Badge,
@@ -20,7 +21,6 @@ import {
   notificationCopy,
   PageNavigation,
   Picture,
-  rm,
   units,
 } from "./primitives.tsx";
 import { useUI } from "./state.tsx";
@@ -51,16 +51,16 @@ function DeviceAlerts() {
     };
   }, [account]);
   const states = {
-    off: ["Off", "Turn on browser alerts for date and stock reminders."],
-    on: ["On", "Browser alerts are on while FreshSave is open."],
+    off: [tr("Off"), tr("Turn on browser alerts for date and stock reminders.")],
+    on: [tr("On"), tr("Browser alerts are on while FreshSave is open.")],
     blocked: [
-      "Blocked",
-      "Allow notifications in your browser’s site settings to turn on device alerts.",
+      tr("Blocked"),
+      tr("Allow notifications in your browser’s site settings to turn on device alerts."),
     ],
-    unsupported: ["Unavailable", "This browser doesn’t support device alerts."],
+    unsupported: [tr("Unavailable"), tr("This browser doesn’t support device alerts.")],
     "delivery-unavailable": [
-      "Cannot deliver",
-      "This browser allowed notifications but couldn’t show an alert. You can turn off device alerts and try again.",
+      tr("Cannot deliver"),
+      tr("This browser allowed notifications but couldn’t show an alert. You can turn off device alerts and try again."),
     ],
   } as const;
   const [statusLabel, description] = states[status];
@@ -68,7 +68,7 @@ function DeviceAlerts() {
     <div className="device-alerts">
       <label className="toggle">
         <span>
-          <b>Device alerts</b>
+          <b>{tr("Device alerts")}</b>
         </span>
         <input
           type="checkbox"
@@ -89,7 +89,7 @@ function DeviceAlerts() {
             setBusy(false);
             if (!saved && next !== "blocked")
               setPermissionMessage(
-                "The setting didn’t change. Try again or check your browser permissions.",
+                tr("The setting didn’t change. Try again or check your browser permissions."),
               );
           }}
         />
@@ -103,12 +103,12 @@ function DeviceAlerts() {
               : undefined
           }
         >
-          {busy ? "Checking permission…" : statusLabel}
+          {busy ? tr("Checking permission…") : statusLabel}
         </b>
         <span>{permissionMessage || description}</span>
         {(status === "blocked" ||
           status === "unsupported" ||
-          status === "delivery-unavailable") && <span>In-app reminders are still available.</span>}
+          status === "delivery-unavailable") && <span>{tr("In-app reminders are still available.")}</span>}
       </div>
     </div>
   );
@@ -117,46 +117,25 @@ function DeviceAlerts() {
 export function Dashboard() {
   const { data, run } = useUI(),
     session = data.session!;
-  const { user, store } = session,
-    retailer = user.role === "retailer";
+  const { user } = session;
   const actions = needsToday(data);
-  const live = data.listings.filter(
-    (l) => l.seller === store.id && listingStatus(l, data.reservations) === "live",
-  );
-  const held = data.listings
-    .filter((l) => l.seller === store.id)
-    .reduce((sum, l) => sum + listingLedger(l, data.reservations).held, 0);
-  const track = (
-    retailer
-      ? data.batches.filter((b) => b.verify === "unverified")
-      : data.inventory.filter((i) => i.status === "active")
-  )
-    .filter((item) => {
-      const days = daysUntil(item.expiry, Date.now());
-      return days <= 7 && (retailer || days >= 0);
-    })
+  const track = data.inventory
+    .filter((item) => item.status === "active" && daysUntil(item.expiry, Date.now()) >= 0 && daysUntil(item.expiry, Date.now()) <= 7)
     .sort((a, b) => a.expiry.localeCompare(b.expiry))
     .slice(0, 5);
-  const steps = retailer
-    ? ([
-        ["Record your first batch", "/scan", data.batches.length > 0],
-        ["Count the shelf", "/batches", data.batches.some((b) => b.counted !== undefined)],
-        ["Offer units on Rescue", "/sell", data.listings.some((l) => l.seller === store.id)],
-      ] as const)
-    : ([
-        ["Add something you bought", "/scan", data.inventory.length > 0],
-        ["Choose your area", "/market", !!data.area],
-        ["Browse food nearby", "/market", data.reservations.length > 0],
-      ] as const);
+  const steps = [
+    [tr("Add food"), "/scan", data.inventory.length > 0],
+    [tr("Choose your area"), "/market", !!data.area],
+    [tr("Browse food nearby"), "/market", data.reservations.length > 0],
+  ] as const;
   const taskLabels: Record<string, string> = {
-    "/reservations?view=seller&tab=pending": "Review requests",
-    "/reservations?view=seller&tab=confirmed": "View pickups",
-    "/listings?tab=ended": "Review ended listings",
-    "/basket": "Open Clearance Basket",
-    "/batches": "Count stock",
-    "/inventory?st=expired": "Review past dates",
-    "/inventory?st=d3": "See food to use soon",
-    "/reservations?tab=pending": "View pending requests",
+    "/reservations?view=seller&tab=pending": tr("Review requests"),
+    "/reservations?view=seller&tab=confirmed": tr("View pickups"),
+    "/listings?tab=ended": tr("Review ended listings"),
+    "/listings?tab=awaiting": tr("Confirm and publish"),
+    "/inventory?st=expired": tr("Review past dates"),
+    "/inventory?st=d3": tr("See food to use soon"),
+    "/reservations?tab=pending": tr("View pending requests"),
   };
   const queue = (items: typeof actions) => (
     <ul className="acts">
@@ -164,13 +143,13 @@ export function Dashboard() {
         <li className={item.tone} key={item.title}>
           <span className="ai" aria-hidden="true" />
           <div>
-            <b>{item.title}</b>
-            <small>{item.detail}</small>
+            <b>{tr(item.title)}</b>
+            <small>{tr(item.detail)}</small>
           </div>
           <Link className="link today-task" to={item.to}>
             {item.to.startsWith("/reservation/")
-              ? "View pickup"
-              : taskLabels[item.to] || "View details"}
+              ? tr("View pickup")
+              : taskLabels[item.to] || tr("View details")}
           </Link>
         </li>
       ))}
@@ -179,17 +158,14 @@ export function Dashboard() {
   const onboarding = user.onboard && (
     <section className="panel onboard">
       <div className="panel-h">
-        <h3>Welcome to FreshSave</h3>
+        <h3>{tr("Welcome to FreshSave")}</h3>
         <Button
           className="link sm"
           act="onboardoff"
           onClick={() => run("hideOnboarding", undefined)}
-        >
-          Hide
-        </Button>
+        >{tr("Hide")}</Button>
       </div>
-      <p className="mute">
-        Track expiry dates and rescue sealed surplus. {steps.filter(([, , done]) => done).length}/3
+      <p className="mute">{tr("Track expiry dates and rescue sealed surplus.")} {steps.filter(([, , done]) => done).length}/3
         steps done.
       </p>
       <ol className="ob">
@@ -198,9 +174,7 @@ export function Dashboard() {
             <span className="obn">{done ? "✓" : ""}</span>
             <b>{label}</b>
             {!done && (
-              <Link className="btn sm sec" to={to}>
-                Open
-              </Link>
+              <Link className="btn sm sec" to={to}>{tr("Open")}</Link>
             )}
           </li>
         ))}
@@ -211,10 +185,9 @@ export function Dashboard() {
     <>
       <div className="dash-hello slim">
         <div>
-          {retailer && <span className="kicker">Store today</span>}
-          <h1>Hello, {retailer ? store.name : user.name.split(" ")[0]}</h1>
+          <h1>{tr("Hello,")} {user.name.split(" ")[0]}</h1>
           <p className="mute">
-            {new Date().toLocaleDateString("en-MY", {
+            {new Date().toLocaleDateString(language==="ms"?"ms-MY":"en-MY", {
               timeZone: STORE_ZONE,
               weekday: "long",
               day: "numeric",
@@ -222,18 +195,19 @@ export function Dashboard() {
             })}
           </p>
         </div>
+        <Link className="btn sec" to="/sell">{tr("Sell food")}</Link>
       </div>
       {!actions.length && onboarding}
       <section className="panel today-queue">
         <div className="panel-h">
-          <h3>{retailer ? "Needs your action" : "Needs you today"}</h3>
+          <h3>{tr("Needs you today")}</h3>
         </div>
         {actions.length ? (
           <>
             {queue(actions.slice(0, 3))}
             {actions.length > 3 && (
               <details className="acts-more">
-                <summary>Show {actions.length - 3} more</summary>
+                <summary>{tr("Show")} {actions.length - 3} more</summary>
                 {queue(actions.slice(3))}
               </details>
             )}
@@ -241,36 +215,22 @@ export function Dashboard() {
         ) : (
           <div className="allclear">
             <div>
-              <b>You’re all caught up.</b>
+              <b>{tr("You’re all caught up.")}</b>
             </div>
           </div>
         )}
       </section>
       {!!actions.length && onboarding}
-      {retailer && (
-        <p className="snapline">
-          <Link to="/listings">
-            <b>{live.length}</b> live listings ·{" "}
-            {live.reduce((sum, l) => sum + listingLedger(l, data.reservations).avail, 0)} units
-            available
-          </Link>
-          <Link to="/reservations?view=seller&tab=confirmed">
-            <b>{held}</b> units held for pickup
-          </Link>
-        </p>
-      )}
       {!!track.length && (
         <section className="panel today-secondary">
           <div className="panel-h">
-            <h3>{retailer ? "Batches dated within 7 days" : "Use soon"}</h3>
-            <Link className="link sm" to={retailer ? "/batches" : "/inventory?st=d7"}>
-              View all
-            </Link>
+            <h3>{tr("Use soon")}</h3>
+            <Link className="link sm" to="/inventory?st=d7">{tr("View all")}</Link>
           </div>
           <ul className="plist">
             {track.map((item) => (
               <li key={item.id}>
-                <Link to={retailer ? "/batch/" + item.id : "/inventory"}>
+                <Link to={"/inventory?item=" + item.id}>
                   <Picture src={item.photo || photo(item.kind, 0, 200)} />
                   <span>
                     <b>{item.name}</b>
@@ -282,23 +242,6 @@ export function Dashboard() {
             ))}
           </ul>
         </section>
-      )}
-      {retailer && !!data.activity.length && (
-        <div className="fold">
-          <Disclosure title="Recent activity">
-            <ul className="alist">
-              {data.activity.slice(0, 5).map((entry, i) => (
-                <li key={i}>
-                  <span>{entry.text}</span>
-                  <small>{formatDeadline(entry.at)}</small>
-                </li>
-              ))}
-            </ul>
-            <Link className="link sm" to="/impact">
-              Your activity
-            </Link>
-          </Disclosure>
-        </div>
       )}
     </>
   );
@@ -347,13 +290,13 @@ export function Notifications() {
         first.delete("offset");
         setParams(first, { replace: true });
       }
-      notify("Read notifications cleared");
+      notify(tr("Read notifications cleared"));
     }
   }
   return (
     <>
       <Heading
-        title="Notifications"
+        title={tr("Notifications")}
         sub={unread + " unread"}
         action={
           (read > 0 || unread > 0) && (
@@ -364,9 +307,7 @@ export function Notifications() {
                   act="readall"
                   disabled={updating}
                   onClick={(event) => updateNotices(false, event.currentTarget)}
-                >
-                  Mark all as read
-                </Button>
+                >{tr("Mark all as read")}</Button>
               )}
               {read > 0 && (
                 <Button
@@ -374,9 +315,7 @@ export function Notifications() {
                   act="clearread"
                   disabled={updating}
                   onClick={(event) => updateNotices(true, event.currentTarget)}
-                >
-                  Clear read notifications
-                </Button>
+                >{tr("Clear read notifications")}</Button>
               )}
             </>
           )
@@ -384,38 +323,37 @@ export function Notifications() {
       />
       {!!urgent.length && (
         <section className="box" aria-labelledby="notification-actions">
-          <h2 id="notification-actions">Needs action</h2>
+          <h2 id="notification-actions">{tr("Needs action")}</h2>
           <ul className="acts">
             {urgent.map((action) => (
               <li key={action.to}>
                 <Link className="link" to={action.to}>
-                  {action.title}
+                  {tr(action.title)}
                 </Link>
-                <small>{action.detail}</small>
+                <small>{tr(action.detail)}</small>
               </li>
             ))}
           </ul>
         </section>
       )}
       <p className="hintline">
-        <span>
-          Date reminders appear here when they’re due.{" "}
+        <span>{tr("Date reminders appear here when they’re due.")}{" "}
           {mode === "demo" ? (
-            <>Supported browsers can also show device alerts while FreshSave is open.</>
+            <>{tr("Supported browsers can also show device alerts while FreshSave is open.")}</>
           ) : (
-            <>Manage push alerts in <Link to="/profile">Profile &amp; settings</Link>.</>
+            <>{tr("Manage push alerts in")} <Link to="/profile">{tr("Profile & settings")}</Link>.</>
           )}
         </span>
       </p>
       <div className="tabs" ref={tabs}>
         {[
-          ["all", "All"],
-          ["unread", "Unread"],
-          ["expiry", "Date reminders"],
-          ["stock", "Stock counts"],
-          ["resv", "Reservations & handovers"],
+          ["all", tr("All")],
+          ["unread", tr("Unread")],
+          ["expiry", tr("Date reminders")],
+          ["stock", tr("Stock counts")],
+          ["resv", tr("Reservations & handovers")],
         ]
-          .filter(([id]) => id !== "stock" || data.session?.user.role === "retailer")
+          .filter(([id]) => id !== "stock")
           .map(([id, label]) => (
             <Button
               key={id}
@@ -457,7 +395,7 @@ export function Notifications() {
           })}
         </ul>
       ) : (
-        <Empty title="Nothing in this view." />
+        <Empty title={tr("Nothing in this view.")} />
       )}
       <PageNavigation />
     </>
@@ -465,19 +403,15 @@ export function Notifications() {
 }
 
 export function Activity() {
-  const { data } = useUI(),
-    retailer = data.session?.user.role === "retailer";
+  const { data } = useUI();
   const { valid: eligible, simulated, disputed } = handoverMetrics(data.reservations);
   const sum = (type: "consumed" | "discarded") =>
     data.inventory
       .flatMap((item) => item.log)
       .filter((entry) => entry.type === type)
       .reduce((total, entry) => total + entry.n, 0);
-  const tracked = retailer ? data.batches : data.inventory;
-  const active = retailer
-    ? data.batches.filter((b) => b.verify === "unverified")
-    : data.inventory.filter((i) => i.status === "active");
-  const listings = data.listings.filter((listing) => listing.seller === data.session?.store.id);
+  const tracked = data.inventory;
+  const active = tracked.filter((item) => item.status === "active");
   const categories = CATEGORIES.map((category) => ({
     ...category,
     count: tracked.filter((item) => item.cat === category.id).length,
@@ -490,7 +424,7 @@ export function Activity() {
     const count = eligible.filter(
       (r) => r.collectedAt > end - 7 * DAY && r.collectedAt <= end,
     ).length;
-    const label = new Date(end).toLocaleDateString("en-MY", {
+    const label = new Date(end).toLocaleDateString(language==="ms"?"ms-MY":"en-MY", {
       day: "numeric",
       month: "short",
       timeZone: STORE_ZONE,
@@ -498,21 +432,15 @@ export function Activity() {
     return { end, count, label };
   });
   const most = Math.max(1, ...weeks.map((week) => week.count));
-  const values = retailer
-    ? [
-        ["Batches recorded", tracked.length],
-        ["Units offered on Rescue", listings.reduce((total, l) => total + l.total, 0)],
-        ["Units handed over", eligible.reduce((total, r) => total + r.qty, 0)],
-      ]
-    : [
-        ["Items tracked", tracked.length],
-        ["Units marked used", sum("consumed")],
-        ["Units discarded", sum("discarded")],
-        ["Pickups recorded", eligible.length],
-      ];
+  const values = [
+    [tr("Items tracked"), tracked.length],
+    [tr("Units marked used"), sum("consumed")],
+    [tr("Units discarded"), sum("discarded")],
+    [tr("Pickups recorded"), eligible.length],
+  ];
   const distribution = [
-    ["Past date", -Infinity, -1],
-    ["Today – tomorrow", 0, 1],
+    [tr("Past date"), -Infinity, -1],
+    [tr("Today – tomorrow"), 0, 1],
     ["2 – 3 days", 2, 3],
     ["4 – 7 days", 4, 7],
     ["8+ days", 8, Infinity],
@@ -520,8 +448,8 @@ export function Activity() {
   return (
     <>
       <Heading
-        title="Your activity"
-        sub="Counts of records kept in FreshSave. This is not an estimate of food waste avoided."
+        title={tr("My activity")}
+        sub={tr("Counts of records kept in FreshSave. This is not an estimate of food waste avoided.")}
       />
       <div className="stats five">
         {values.map(([title, value]) => (
@@ -534,7 +462,7 @@ export function Activity() {
       <div className="dash-grid">
         <section className="panel">
           <div className="panel-h">
-            <h3>{retailer ? "Batches by date" : "Food by date"}</h3>
+            <h3>{tr("Food by date")}</h3>
           </div>
           <ul className="hbars">
             {distribution.map(([label, min, max]) => {
@@ -559,7 +487,7 @@ export function Activity() {
         </section>
         <section className="panel">
           <div className="panel-h">
-            <h3>Categories</h3>
+            <h3>{tr("Categories")}</h3>
           </div>
           {categories.length ? (
             <ul className="hbars">
@@ -577,13 +505,13 @@ export function Activity() {
               ))}
             </ul>
           ) : (
-            <div className="pempty">No tracked records yet.</div>
+            <div className="pempty">{tr("No tracked records yet.")}</div>
           )}
         </section>
         <section className="panel wide">
           <div className="panel-h">
-            <h3>Code-checked handovers per week</h3>
-            <small className="mute">Last 8 weeks</small>
+            <h3>{tr("Code-checked handovers per week")}</h3>
+            <small className="mute">{tr("Last 8 weeks")}</small>
           </div>
           {eligible.length ? (
             <div className="cols-chart">
@@ -600,15 +528,14 @@ export function Activity() {
               ))}
             </div>
           ) : (
-            <div className="pempty">No code-checked handovers recorded yet.</div>
+            <div className="pempty">{tr("No code-checked handovers recorded yet.")}</div>
           )}
         </section>
       </div>
-      <p className="hintline">
-        Sample records, simulated handovers and disputed records are excluded. <b>Not measured:</b>{" "}
+      <p className="hintline">{tr("Sample records, simulated handovers and disputed records are excluded.")} <b>{tr("Not measured:")}</b>{" "}
         waste avoided, CO₂, money saved or outcomes FreshSave cannot observe.
       </p>
-      <Disclosure title="How handovers are counted" className="flat">
+      <Disclosure title={tr("How handovers are counted")} className="flat">
         <p>
           {simulated} simulated handover{simulated === 1 ? "" : "s"} and {disputed} disputed record
           {disputed === 1 ? "" : "s"} excluded.
@@ -618,21 +545,20 @@ export function Activity() {
   );
 }
 
-const preferenceLabels: [keyof Preferences, string][] = [
+const preferenceLabels: [Exclude<keyof Preferences,"language">, string][] = [
   ["d7", "7-day date reminder"],
   ["d3", "3-day date reminder"],
   ["d1", "1-day date reminder"],
-  ["expired", "Past-date alert"],
-  ["stock", "Shelf-count prompts"],
-  ["resv", "Reservations & handovers"],
+  ["expired", tr("Past-date alert")],
+  ["stock", tr("Shelf-count prompts")],
+  ["resv", tr("Reservations & handovers")],
 ];
 
 export function ProfilePage() {
   const { data, run, notify, dialog, mode, push } = useUI(),
     navigate = useNavigate(),
     session = data.session!;
-  const { user, store } = session,
-    retailer = user.role === "retailer";
+  const { user } = session;
   const [error, setError] = useState(""),
     [passError, setPassError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -643,7 +569,7 @@ export function ProfilePage() {
   );
   return (
     <>
-      <Heading title="Profile & settings" />
+      <Heading title={tr("Profile & settings")} />
       <div className="settings">
         <form
           className="form settings-profile"
@@ -664,17 +590,23 @@ export function ProfilePage() {
             setBusy(false);
             if (result.ok) {
               setError("");
-              notify("Profile saved");
+              notify(tr("Profile saved"));
             } else setError(result.error.message);
           }}
         >
-          <h2>Profile</h2>
+          <h2>{tr("Profile")}</h2>
+          <Field id="language" label={tr("Language")}>
+            <Select id="language" value={language} onChange={async e=>{
+              const next=e.target.value as Language;
+              const result=await run("preferences",{language:next});
+              if(result.ok)selectLanguage(next);else notify(result.error.message)
+            }}><option value="en">English</option><option value="ms">Bahasa Melayu</option></Select>
+          </Field>
           <div className="cols">
-            {field("pf-name", "name", retailer ? "Contact person" : "Full name", user.name)}
-            {field("pf-email", "email", "Email", user.email, "email")}
+            {field("pf-name", "name", tr("Full name"), user.name)}
+            {field("pf-email", "email", tr("Email"), user.email, "email")}
           </div>
-          <p className="hint">Account type · {retailer ? "Retailer" : "Individual"}</p>
-          <Field id="pf-loc" label={retailer ? "Store area" : "Preferred area"}>
+          <Field id="pf-loc" label={tr("Preferred area")}>
             <Select defaultValue={user.loc} id="pf-loc" name="loc">
               {LOCATIONS.map((area) => (
                 <option key={area.id} value={area.id}>
@@ -683,13 +615,6 @@ export function ProfilePage() {
               ))}
             </Select>
           </Field>
-          {retailer && (
-            <>
-              <h2>Store</h2>
-              {field("pf-store", "store", "Store name", store.name)}
-              {field("pf-address", "address", "Pickup address", store.area)}
-            </>
-          )}
           {error && (
             <p role="alert" className="hot">
               {error}
@@ -697,29 +622,25 @@ export function ProfilePage() {
           )}
           <div className="wnav">
             <span />
-            <Button type="submit" pending={busy}>
-              Save changes
-            </Button>
+            <Button type="submit" pending={busy}>{tr("Save changes")}</Button>
           </div>
         </form>
         <section className="form settings-notifications">
-          <h2>Notifications</h2>
+          <h2>{tr("Notifications")}</h2>
           {mode === "demo" ? (
             <>
-              <p className="mute sm">
-                No push, SMS or email is sent. Device alerts require browser permission.
-              </p>
+              <p className="mute sm">{tr("No push, SMS or email is sent. Device alerts require browser permission.")}</p>
               <DeviceAlerts key={user.id} />
             </>
           ) : push ? (
             <PushAlerts key={user.id} settings={push} />
           ) : null}
           {preferenceLabels
-            .filter(([key]) => key !== "stock" || retailer)
+            .filter(([key]) => key !== "stock")
             .map(([key, text]) => (
               <label className="toggle" key={key}>
                 <span>
-                  <b>{text}</b>
+                  <b>{tr(text)}</b>
                 </span>
                 <input
                   type="checkbox"
@@ -735,13 +656,11 @@ export function ProfilePage() {
             ))}
         </section>
         <section className="form settings-account">
-          <h2>Account</h2>
+          <h2>{tr("Account")}</h2>
           {mode === "demo" && (
-            <Note danger>
-              Your demo password is stored as plain text in this browser. Use a test password only.
-            </Note>
+            <Note danger>{tr("Your demo password is stored as plain text in this browser. Use a test password only.")}</Note>
           )}
-          <Disclosure title="Change password" forceOpen={!!passError} className="flat">
+          <Disclosure title={tr("Change password")} forceOpen={!!passError} className="flat">
             <form
               id="f-pw"
               onSubmit={async (event) => {
@@ -755,19 +674,19 @@ export function ProfilePage() {
                 if (result.ok) {
                   setPassError("");
                   form.reset();
-                  notify("Password changed");
+                  notify(tr("Password changed"));
                 } else setPassError(result.error.message);
               }}
             >
-              {field("pf-cur", "cur", "Current password", "", "password")}
-              {field("pf-npw", "npw", "New password", "", "password")}
+              {field("pf-cur", "cur", tr("Current password"), "", "password")}
+              {field("pf-npw", "npw", tr("New password"), "", "password")}
               {passError && (
                 <p className="formerr" role="alert">
                   {passError}
                 </p>
               )}
               <div className="form-actions">
-                <Button className="btn sec" type="submit">Change password</Button>
+                <Button className="btn sec" type="submit">{tr("Change password")}</Button>
               </div>
             </form>
           </Disclosure>
@@ -779,14 +698,10 @@ export function ProfilePage() {
               onClick={async () => {
                 if ((await run("logout", undefined)).ok) navigate("/login");
               }}
-            >
-              Log out
-            </Button>
+            >{tr("Log out")}</Button>
           </div>
           <p className="mute sm">
-            <Link className="link" to="/about">
-              Help & food rules
-            </Link>
+            <Link className="link" to="/about">{tr("Help & food rules")}</Link>
             {mode === "demo" && (
               <>
                 {" "}
@@ -797,22 +712,18 @@ export function ProfilePage() {
                   onClick={() =>
                     dialog(
                       <Confirm
-                        title="Reset demo data?"
-                        action="Reset"
+                        title={tr("Reset demo data?")}
+                        action={tr("Reset")}
                         danger
                         submit={async () => {
                           const result = await run("resetDemo", undefined);
                           if (result.ok) navigate("/login");
                           return result;
                         }}
-                      >
-                        This restores the original sample records in this browser and logs you out.
-                      </Confirm>,
+                      >{tr("This restores the original sample records in this browser and logs you out.")}</Confirm>,
                     )
                   }
-                >
-                  Reset demo data
-                </Button>
+                >{tr("Reset demo data")}</Button>
               </>
             )}
           </p>
@@ -829,7 +740,7 @@ export function Recover() {
   const [saving, setSaving] = useState(false);
   return (
     <div className="wrap py-8">
-      <Heading title="Choose a new password" />
+      <Heading title={tr("Choose a new password")} />
       <form
         className="form max-w-lg"
         onSubmit={async (event) => {
@@ -843,7 +754,7 @@ export function Recover() {
           else setError(result.error.message);
         }}
       >
-        <Field id="reset-password" label="New password">
+        <Field id="reset-password" label={tr("New password")}>
           <input id="reset-password" name="password" type="password" autoComplete="new-password" />
         </Field>
         {error && (
@@ -852,7 +763,7 @@ export function Recover() {
           </p>
         )}
         <div className="form-actions">
-          <Button type="submit" pending={saving}>{saving ? "Saving…" : "Save password"}</Button>
+          <Button type="submit" pending={saving}>{saving ? tr("Saving…") : tr("Save password")}</Button>
         </div>
       </form>
     </div>
@@ -864,55 +775,50 @@ export function About() {
   return (
     <div className="about">
       <Heading
-        title="About FreshSave"
-        sub="Track expiry dates and reserve sealed surplus for pickup."
+        title={tr("About FreshSave")}
+        sub={tr("Track expiry dates and reserve sealed surplus for pickup.")}
       />
       <section className="box">
-        <h2>What is real, local or simulated</h2>
+        <h2>{tr("What is real, local or simulated")}</h2>
         <table className="tbl plain">
           <thead>
             <tr>
-              <th>Area</th>
-              <th>Status</th>
-              <th>Detail</th>
+              <th>{tr("Area")}</th>
+              <th>{tr("Status")}</th>
+              <th>{tr("Detail")}</th>
             </tr>
           </thead>
           <tbody>
             {[
               [
-                "Accounts",
-                mode === "demo" ? "Local only" : "Shared accounts",
+                tr("Accounts"),
+                mode === "demo" ? tr("Local only") : tr("Shared accounts"),
                 mode === "demo"
-                  ? "Demo accounts and records are stored in this browser."
-                  : "Local test accounts share a database and can complete a reservation from separate browsers.",
+                  ? tr("Demo accounts and records are stored in this browser.")
+                  : tr("Local test accounts share a database and can complete a reservation from separate browsers."),
               ],
               [
-                "Food scanning",
-                "Photo OCR + samples",
-                "Read a label in your browser or try a sample. Confirm the date and type before saving.",
+                tr("Barcode lookup"),
+                tr("Catalogue"),
+                tr("A sample catalogue plus products registered through FreshSave."),
               ],
+              [tr("Distances"), tr("Approximate"), tr("Estimated between sample neighbourhoods.")],
               [
-                "Barcode lookup",
-                "Catalogue",
-                "A sample catalogue plus products registered through FreshSave.",
-              ],
-              ["Distances", "Approximate", "Estimated between sample neighbourhoods."],
-              [
-                "Reminders",
-                "In-app + device",
+                tr("Reminders"),
+                tr("In-app + device"),
                 mode === "demo"
-                  ? "Optional browser alerts work while FreshSave is open."
-                  : "Opt in to push alerts on a supported device.",
+                  ? tr("Optional browser alerts work while FreshSave is open.")
+                  : tr("Opt in to push alerts on a supported device."),
               ],
               [
-                "Pickup",
-                "Code-checked",
-                "Pay the seller in person at pickup. The seller records handover using your pickup code.",
+                tr("Pickup"),
+                tr("Code-checked"),
+                tr("Pay the seller in person at pickup. The seller records handover using your pickup code."),
               ],
               [
-                "Activity",
-                "Recorded counts",
-                "Synthetic, simulated and disputed handovers are excluded.",
+                tr("Activity"),
+                tr("Recorded counts"),
+                tr("Synthetic, simulated and disputed handovers are excluded."),
               ],
             ].map(([feature, label, text]) => (
               <tr key={feature}>
@@ -927,15 +833,12 @@ export function About() {
         </table>
       </section>
       <section className="box">
-        <h2>Pilot food rules</h2>
-        <p>Only sealed, packaged food stored at room temperature can be offered on Rescue.</p>
-        <p>
-          Sellers declare their own food information. FreshSave does not inspect, test or certify
-          food.
-        </p>
+        <h2>{tr("Pilot food rules")}</h2>
+        <p>{tr("Only sealed, packaged food stored at room temperature can be offered on Rescue.")}</p>
+        <p>{tr("Sellers declare their own food information. FreshSave does not inspect, test or certify food.")}</p>
         <div className="two">
           <div>
-            <h3>Accepted</h3>
+            <h3>{tr("Accepted")}</h3>
             <ul className="tips">
               {ELIGIBILITY.filter((item) => item.ok).map((item) => (
                 <li key={item.id}>{item.label}</li>
@@ -943,7 +846,7 @@ export function About() {
             </ul>
           </div>
           <div>
-            <h3>Not accepted</h3>
+            <h3>{tr("Not accepted")}</h3>
             <ul className="tips">
               {ELIGIBILITY.filter((item) => !item.ok).map((item) => (
                 <li key={item.id}>{item.label}</li>
@@ -953,12 +856,12 @@ export function About() {
         </div>
       </section>
       <section className="box">
-        <h2>How a reservation works</h2>
+        <h2>{tr("How a reservation works")}</h2>
         <ol className="plainlist">
-          <li>Request the units. The agreed details are recorded.</li>
-          <li>The seller has up to two hours during pickup hours to respond.</li>
-          <li>Collect during shop hours within the agreed deadline.</li>
-          <li>Show your pickup code and pay the seller in person.</li>
+          <li>{tr("Request the units. The agreed details are recorded.")}</li>
+          <li>{tr("The seller has up to two hours during pickup hours to respond.")}</li>
+          <li>{tr("Collect during shop hours within the agreed deadline.")}</li>
+          <li>{tr("Show your pickup code and pay the seller in person.")}</li>
         </ol>
       </section>
     </div>

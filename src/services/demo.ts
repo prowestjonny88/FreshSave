@@ -6,7 +6,6 @@ import type {
   InventoryItem,
   Listing,
   ListingInput,
-  Preferences,
   Profile,
   Reservation,
   Session,
@@ -53,12 +52,6 @@ function requiredSession(): Session {
 function actor() {
   return requiredSession().user;
 }
-function retailer() {
-  const session = requiredSession();
-  if (session.user.role !== "retailer") return forbidden();
-  return session;
-}
-
 function ownBatch(id: string): Batch {
   const batch = records.batch(id);
   if (!batch || batch.owner !== actor().id) return forbidden();
@@ -94,7 +87,7 @@ function bookingError(message: string) {
   throw new RequestError(/expired|passed/.test(message) ? "expired" : "stale", message);
 }
 
-function validateFood(input: FoodInput, previous?: Pick<Batch, "expiry" | "expiryType">) {
+function validateFood(input: FoodInput, previous?: InventoryItem) {
   if (input.name.trim().length < 2) invalid("Enter the product name.", "name");
   if (!isCategory(input.cat)) invalid("Choose a category.", "cat");
   if (!Number.isSafeInteger(input.qty) || input.qty < 1)
@@ -110,16 +103,11 @@ function validateFood(input: FoodInput, previous?: Pick<Batch, "expiry" | "expir
   }
 }
 
-export function validateListing(input: ListingInput, batch?: Batch, existing?: Listing) {
-  const model = {
-    ...input,
-    expiry: batch?.expiry ?? input.expiry,
-    expiryType: batch?.expiryType ?? input.expiryType,
-  };
-  if ((!batch && model.name.trim().length < 3) || !RESCUE_CATS.includes(batch?.cat ?? model.cat))
+function validateListing(model: ListingInput, existing?: Listing) {
+  if (model.name.trim().length < 3 || !RESCUE_CATS.includes(model.cat))
     invalid("Enter the product and choose an eligible category.", "name");
-  if (!batch && model.desc.trim().length < 10) invalid("Add a short description.", "desc");
-  const eligibility = core.eligibility(model);
+  if (model.desc.trim().length < 10) invalid("Add a short description.", "desc");
+  const eligibility = core.eligibility({ ...model, c3: model.publishNow || model.c3 });
   if (!eligibility.ok) invalid(eligibility.errs.join(" "), "pack");
   if (
     !Number.isFinite(model.orig) ||
@@ -199,32 +187,30 @@ export function createDemoServices(): Services {
       state().sessionTemp = false;
     },
     register: (input) => {
-      const { name, role, store, address, password } = input;
+      const { name, password } = input;
       const email = input.email.trim().toLowerCase();
       const loc = LOCATIONS.find((area) => area.id === input.loc);
       if (!loc || name.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(email) || password.length < 8)
         invalid("Enter a name, valid email, and at least 8 password characters.");
-      if (role === "retailer" && (store.trim().length < 2 || address.trim().length < 8))
-        invalid("Enter the store name and full pickup address.");
       if (state().users.some((user) => user.email === email))
         invalid("An account with this email already exists.", "email");
       const id = core.uid("u"),
         sellerId = core.uid("s");
       state().sellers[sellerId] = {
         id: sellerId,
-        name: role === "retailer" ? store.trim() : name.trim(),
-        role,
-        area: role === "retailer" ? address.trim() : loc.short + " (not shown to others)",
-        kind: role === "retailer" ? "Retailer" : "Individual",
+        name: name.trim(),
+        role: "individual",
+        area: loc.short,
+        kind: "Individual",
         x: loc.x + 0.3,
         y: loc.y + 0.2,
         hue: "#4f6f55",
-        hours: role === "retailer" ? "Set opening hours with each listing" : "n/a",
+        hours: "n/a",
       };
       state().users.push({
         id,
         sellerId,
-        role,
+        role: "individual",
         email,
         pw: password,
         name: name.trim(),
@@ -251,15 +237,7 @@ export function createDemoServices(): Services {
         invalid("Enter a name, valid email, and area.");
       if (state().users.some((record) => record.id !== user.id && record.email === email))
         invalid("This email is used by another account.", "email");
-      if (user.role === "retailer") {
-        if (input.store.trim().length < 2 || input.address.trim().length < 8)
-          invalid("Enter the store name and full pickup address.");
-        Object.assign(session.store, {
-          name: input.store.trim(),
-          area: input.address.trim(),
-          ...(user.loc === area.id ? {} : { x: area.x + 0.3, y: area.y + 0.2 }),
-        });
-      } else session.store.name = input.name.trim();
+      if (!session.store.pickupReady) session.store.name = input.name.trim();
       Object.assign(user, { name: input.name.trim(), email, loc: area.id });
       state().buyerLoc = null;
     },
@@ -287,12 +265,10 @@ export function createDemoServices(): Services {
       state().recent = [];
     },
     saveFood: (input) => {
-      const user = actor(),
-        isBatch = user.role === "retailer";
+      const user = actor();
       if (input.reservationId) {
         const reservation = state().reservations.find((r) => r.id === input.reservationId);
         if (
-          isBatch ||
           input.id ||
           reservation?.buyerId !== user.id ||
           reservation.status !== "completed" ||
@@ -304,29 +280,10 @@ export function createDemoServices(): Services {
         );
         if (saved) return saved.id;
       }
-      const previous = input.id ? (isBatch ? ownBatch(input.id) : ownFood(input.id)) : undefined;
+      const previous = input.id ? ownFood(input.id) : undefined;
+      if (previous && input.expectedQty !== undefined && input.expectedQty !== previous.qty)
+        throw new RequestError("stale", "Quantity changed. Open the item again.", "qty");
       validateFood(input, previous);
-      if (previous && "verify" in previous) {
-        if (previous.verify !== "unverified")
-          invalid("Count the batch again before correcting its details.");
-        const allocated =
-          core.batchHanded(previous) +
-          core.batchRemoved(previous) +
-          core.batchOnOffer(previous, undefined);
-        if (input.qty < allocated)
-          throw new RequestError(
-            "stock",
-            `At least ${allocated} units have already been accounted for.`,
-            "qty",
-          );
-        if (input.expiry !== previous.expiry)
-          previous.history.push({
-            at: Date.now(),
-            field: "expiry",
-            from: previous.expiry,
-            to: input.expiry,
-          });
-      }
       const base = {
         name: input.name.trim(),
         cat: input.cat,
@@ -337,24 +294,10 @@ export function createDemoServices(): Services {
         photo: input.photo ?? previous?.photo,
         barcode: input.barcode || previous?.barcode,
       };
-      const id = previous?.id ?? core.uid(isBatch ? "b" : "i");
+      const id = previous?.id ?? core.uid("i");
       if (previous) {
-        if ("initial" in previous) previous.initial = Math.max(previous.initial, input.qty);
-        Object.assign(
-          previous,
-          base,
-          isBatch ? { recorded: input.date } : { purchased: input.date },
-        );
-      } else if (isBatch) {
-        state().batches.unshift({
-          ...base,
-          id,
-          owner: user.id,
-          addedAt: Date.now(),
-          recorded: input.date,
-          verify: "unverified",
-          history: [],
-        });
+        previous.initial = Math.max(previous.initial, input.qty);
+        Object.assign(previous, base, { purchased: input.date });
       } else
         state().inventory.unshift({
           ...base,
@@ -422,41 +365,60 @@ export function createDemoServices(): Services {
       state().catalogue = [item, ...state().catalogue.filter((entry) => entry.barcode !== barcode)];
       return item;
     },
-    sellerPickup: ({ name, address }) => {
+    sellerPickup: ({ name, address, pin }) => {
       const { user, store } = requiredSession();
-      if (user.role !== "individual") return forbidden();
-      if (name.trim().length < 2 || name.trim().length > 100 || address.trim().length < 8 || address.trim().length > 300)
+      if (
+        name.trim().length < 2 ||
+        name.trim().length > 100 ||
+        address.trim().length < 8 ||
+        address.trim().length > 300
+      )
         invalid("Enter a seller name and a public pickup address.");
       const area = LOCATIONS.find((area) => area.id === user.loc)!;
-      Object.assign(store, { name: name.trim(), area: address.trim(), x: area.x, y: area.y, pickupReady: true });
-    },
-    dismissBatch: ({ id }) => {
-      retailer();
-      const batch = ownBatch(id);
-      if (batch.verify !== "unverified") invalid("Only unchecked stock can be dismissed.");
-      Object.assign(batch, { verify: "dismissed", counted: 0, verifiedAt: Date.now() });
-      core.logAct("ban", `Dismissed batch ${batch.name} as sold out`);
-    },
-    recountBatch: ({ id }) => {
-      retailer();
-      const batch = ownBatch(id);
-      if (
-        core.batchState(batch) !== "closed" ||
-        pastCollectionDate(batch.expiry, batch.expiryType, Date.now())
-      )
-        invalid("This batch cannot be offered again.");
-      batch.verify = "unverified";
+      Object.assign(store, {
+        pin,
+        name: name.trim(),
+        area: address.trim(),
+        x: area.x,
+        y: area.y,
+        pickupReady: true,
+      });
     },
     offerBatch: (input) => {
       const { user, store } = requiredSession();
-      if (user.role === "individual" && input.batchId) return forbidden();
-      if (user.role === "individual" && !store.pickupReady)
-        invalid("Set up your public pickup location first.");
+      if (input.batchId) return forbidden();
+      if (!store.pickupReady) invalid("Set up your public pickup location first.");
       const existing = input.id ? ownListing(input.id) : undefined;
-      const selectedBatch = input.batchId && !existing ? ownBatch(input.batchId) : undefined;
-      const batch = existing?.batchId ? ownBatch(existing.batchId) : selectedBatch;
-      if (selectedBatch && selectedBatch.verify !== "unverified")
-        invalid("This batch was already counted.");
+      if (!existing && input.publishId) {
+        const prior = state().listings.find(
+          (l) => l.seller === store.id && l.publishId === input.publishId,
+        );
+        if (prior) return prior.id;
+      }
+      const sourceId = existing ? existing.sourceId : input.sourceId;
+      const source = sourceId ? ownFood(sourceId) : undefined;
+      const take = input.qty - (existing?.total ?? 0);
+      if (
+        existing &&
+        source &&
+        (existing.name !== input.name ||
+          existing.cat !== input.cat ||
+          existing.expiry !== input.expiry ||
+          existing.expiryType !== input.expiryType)
+      )
+        invalid("Check the item in My food.", "name");
+      if (
+        source &&
+        take !== 0 &&
+        (source.name !== input.name ||
+          source.cat !== input.cat ||
+          source.expiry !== input.expiry ||
+          source.expiryType !== input.expiryType ||
+          source.qty < take ||
+          source.status !== "active")
+      )
+        invalid("Check the quantity and details in My food.", "qty");
+      const batch = existing?.batchId ? ownBatch(existing.batchId) : undefined;
       const lock = existing ? core.listingLocks(existing) : undefined;
       const controlled = { ...input };
       if (existing && lock?.product) {
@@ -468,7 +430,7 @@ export function createDemoServices(): Services {
           expiryType: existing.expiryType,
         });
       }
-      validateListing(controlled, selectedBatch, existing);
+      validateListing(controlled, existing);
       if (batch) {
         const max =
           core.batchListable(batch, existing?.id) +
@@ -482,8 +444,8 @@ export function createDemoServices(): Services {
             "qty",
           );
       }
-      const name = selectedBatch?.name || controlled.name.trim(),
-        expiry = selectedBatch?.expiry || controlled.expiry;
+      const name = controlled.name.trim(),
+        expiry = controlled.expiry;
       if (
         state().listings.some(
           (listing) =>
@@ -499,14 +461,14 @@ export function createDemoServices(): Services {
       if (existing && input.qty > existing.total && !input.countedExtra)
         invalid("Confirm you counted and set aside the extra units.", "extra");
       const now = Date.now(),
-        cat = selectedBatch?.cat ?? controlled.cat;
+        cat = controlled.cat;
       const values = {
         name,
         cat,
-        kind: selectedBatch?.kind || existing?.kind || categoryImage(cat),
+        kind: existing?.kind || categoryImage(cat),
         expiry,
-        expiryType: selectedBatch?.expiryType ?? controlled.expiryType,
-        desc: controlled.desc.trim() || `${name}, counted on the shelf before listing.`,
+        expiryType: controlled.expiryType,
+        desc: controlled.desc.trim(),
         pack: controlled.pack,
         pickupUntil: controlled.pickupUntil,
         pickFrom: controlled.pickFrom,
@@ -517,6 +479,7 @@ export function createDemoServices(): Services {
         total: controlled.qty,
         photos: controlled.photos,
       };
+      if (source) source.qty -= take;
       store.defaultInstr = values.instr;
       if (existing) {
         Object.assign(existing, values);
@@ -525,7 +488,7 @@ export function createDemoServices(): Services {
         core.logAct("edit", `Edited listing ${name}`);
         return existing.id;
       }
-      const origin = selectedBatch ?? {
+      const origin = {
         id: core.uid("b"),
         owner: user.id,
         name,
@@ -541,7 +504,7 @@ export function createDemoServices(): Services {
         source: "direct",
         verify: "listed" as const,
       };
-      if (!selectedBatch) state().batches.unshift(origin);
+      state().batches.unshift(origin);
       Object.assign(origin, { verify: "listed", counted: values.total, verifiedAt: now });
       const id = core.uid("m");
       state().listings.unshift({
@@ -551,8 +514,11 @@ export function createDemoServices(): Services {
         batchId: origin.id,
         postedAt: now,
         withdrawn: 0,
-        status: "pending",
-        moved: false,
+        sourceId,
+        linked: !!sourceId,
+        publishId: input.publishId,
+        status: input.publishNow || input.setAside ? "active" : "pending",
+        moved: !!(input.publishNow || input.setAside),
       });
       core.logAct("basket", `Published listing ${name}`);
       return id;
@@ -567,7 +533,7 @@ export function createDemoServices(): Services {
         invalid("This listing can no longer be made visible.");
       listing.status = "active";
       listing.moved = true;
-      core.logAct("basket", `Moved ${listing.name} to the Clearance Basket`);
+      core.logAct("basket", `Published listing ${listing.name}`);
     },
     closeListing: ({ id, cancelOpen }) => {
       const listing = ownListing(id);
@@ -575,7 +541,14 @@ export function createDemoServices(): Services {
       bookingError(core.closeListing(listing, { cancelOpen, remove: false }));
       core.logAct("basket", `Closed listing ${listing.name}`);
     },
-    reserveListing: ({ id, qty, requestId }) => {
+    reserveListing: ({ id, qty, requestId, pickupAddress, pickupPin }) => {
+      const shop = state().sellers[state().listings.find((l) => l.id === id)?.seller || ""];
+      if (
+        pickupAddress &&
+        (shop?.area !== pickupAddress ||
+          JSON.stringify(shop.pin ?? null) !== JSON.stringify(pickupPin))
+      )
+        invalid("Pickup changed. Refresh to review it.");
       const user = actor();
       const replay = state().reservations.find(
         (record) => record.buyerId === user.id && record.requestId === requestId,
@@ -652,6 +625,42 @@ export function createDemoServices(): Services {
       const session = requiredSession(),
         { user } = session;
       core.processExpiries();
+      for (const l of state().listings) {
+        if (!l.sourceId || l.returned) continue;
+        const ledger = listingLedger(l, state().reservations);
+        if (ledger.held || (l.status !== "closed" && !core.windowEnded(l))) continue;
+        if (l.status !== "closed" && core.closeListing(l, { cancelOpen: false, remove: false }))
+          continue;
+        const item = state().inventory.find((i) => i.id === l.sourceId);
+        if (!item) continue;
+        const left = l.total - ledger.handed;
+        if (
+          left &&
+          item.status === "active" &&
+          item.name === l.name &&
+          item.cat === l.cat &&
+          item.expiry === l.expiry &&
+          item.expiryType === l.expiryType
+        )
+          item.qty += left;
+        else if (left)
+          state().inventory.unshift({
+            ...item,
+            id: core.uid("i"),
+            name: l.name,
+            cat: l.cat,
+            expiry: l.expiry,
+            expiryType: l.expiryType,
+            qty: left,
+            initial: left,
+            status: "active",
+            log: [],
+            reservationId: undefined,
+            closedAt: null,
+          });
+        l.returned = true;
+        core.save();
+      }
       core.syncReminders();
       const data = state();
       for (const r of data.reservations) {
@@ -661,7 +670,9 @@ export function createDemoServices(): Services {
       return structuredClone({
         session,
         stores: data.sellers,
-        inventory: data.inventory.filter((record) => record.owner === user.id),
+        inventory: data.inventory.filter(
+          (record) => record.owner === user.id && (record.qty > 0 || record.status !== "active"),
+        ),
         batches: data.batches.filter((record) => record.owner === user.id),
         reservations: data.reservations
           .filter((r) => r.buyerId === user.id || r.terms.sellerId === user.sellerId)

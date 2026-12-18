@@ -51,8 +51,6 @@ enabled = false
 [functions.send-web-push]
 verify_jwt = false
 
-[functions.extract-label-date]
-verify_jwt = false
 
 [analytics]
 enabled = false

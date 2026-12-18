@@ -11,7 +11,7 @@ export interface PickupWindow {
 }
 
 export function formatDeadline(value: number) {
-  return new Date(value).toLocaleString("en-MY", {
+  return new Date(value).toLocaleString(typeof document!=="undefined" && document.documentElement.lang==="ms"?"ms-MY":"en-MY", {
     day: "numeric",
     month: "short",
     hour: "numeric",

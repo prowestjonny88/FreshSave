@@ -75,94 +75,84 @@ const viewport = { width, height: width < 700 ? 844 : 900, realClock: true }
 const seller = await launch(viewport), buyer = await launch(viewport)
 let published
 try {
-  await signIn(seller, sellerEmail, 'Needs your action')
+  await signIn(seller, sellerEmail, 'Find food')
   await signIn(buyer, buyerEmail, 'Find food')
-  await buyer.hash('#/scan')
-  if (await buyer.has('.scan-options summary')) await buyer.click('.scan-options summary')
-  await waitForControl(buyer, '#label-photo')
-  const expectedDate = await buyer.eval(`
-    const date = new Date(Date.now() + 10 * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
-    const [year, month, day] = date.split('-');
-    const canvas = document.createElement('canvas');
-    canvas.width = 1100; canvas.height = 360;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = 'white'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = 'black'; ctx.font = '64px Arial';
-    ctx.fillText('EXP ' + day + '/' + month + '/' + year, 60, 120);
-    ctx.fillText('MFG 01/01/2025', 60, 260);
-    // EAN-13 fixture for catalogue item 9556041610018.
-    const bars = '10101100010111001000010100011010011101001100101010101000011001101110010111001011001101001000101';
-    [...bars].forEach((bar, i) => { if (bar === '1') ctx.fillRect(670 + 4 * i, 142, 4, 76); });
-    const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([png], 'test-label.png', { type: 'image/png' }));
-    const field = document.querySelector('#label-photo');
-    field.files = transfer.files;
-    field.dispatchEvent(new Event('change', { bubbles: true }));
-    return date;
-  `)
-  await until(buyer, 'Date read from photo', 60_000)
-  assert.equal(await buyer.eval("return document.querySelector('#res-expiry').value"), expectedDate)
-  assert.equal(await buyer.eval("return document.querySelector('#res-name').value"), 'Dutch Lady Full Cream Milk 1L')
-  await buyer.type('#res-name', 'OCR test label')
-  await buyer.type('#res-cat', 'pantry')
-  await buyer.eval("document.querySelector('#f-res').requestSubmit()")
-  await until(buyer, 'Tick the box')
-  await buyer.check('[data-b="res.ok"]')
-  await buyer.eval("document.querySelector('#f-res').requestSubmit()")
-  await until(buyer, 'OCR test label')
-  const scanned = await buyerApi.from('inventory').select('expiry,date_type,details').eq('details->>name', 'OCR test label').single()
-  assert.equal(scanned.error, null, scanned.error?.message)
-  assert.equal(scanned.data.expiry, expectedDate)
-  assert.equal(scanned.data.date_type, 'use-by')
-  assert.ok(scanned.data.details.photo)
-  assert.equal(scanned.data.details.barcode, '9556041610018')
-  console.log('PASS one photo reads the expiry date and barcode, fills the catalogue match, and requires date confirmation')
   await buyer.hash('#/barcode')
   await buyer.type('#bc-code', '9556041610018')
   await buyer.eval("document.querySelector('#f-bc').requestSubmit()")
   await until(buyer, 'Dutch Lady Full Cream Milk 1L')
-  console.log('PASS barcode lookup uses the shared catalogue')
-  await seller.hash('#/batch/02000000-0000-4000-8000-000000000002/list')
-  await until(seller, 'Count stock to offer on Rescue')
-  await seller.type('#bl-remaining', '2')
-  await seller.type('#bl-orig', '8')
-  await seller.type('#bl-price', '4')
-  await seller.type('#bl-pack', 'sealed')
-  for (const declaration of ['c1', 'c2', 'c3']) await seller.check(`[data-b="bl.${declaration}"]`)
-  await seller.click('#f-bl details summary')
-  await seller.type('#bl-pickFrom', '00:00')
-  await seller.type('#bl-pickTo', '23:59')
-  await seller.eval("document.querySelector('#f-bl').requestSubmit()")
+  await buyer.click('[data-act=bcuse]')
+  await waitForControl(buyer, '#res-expiry')
+  assert.equal(await buyer.eval("return document.querySelector('#res-expiry').value"), '')
+  const expectedDate = await buyer.eval("return new Date(Date.now() + 10 * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })")
+  await buyer.type('#res-name', 'Barcode fixture milk')
+  await buyer.type('[data-b="res.expiryType"]', 'use-by')
+  await buyer.type('#res-expiry', expectedDate)
+  await buyer.eval("document.querySelector('#f-res').requestSubmit()")
+  await until(buyer, 'Tick the box')
+  await buyer.check('[data-b="res.ok"]')
+  await buyer.eval("document.querySelector('#f-res').requestSubmit()")
+  await until(buyer, 'Barcode fixture milk')
+  const tracked = await buyerApi.from('inventory').select('expiry,date_type,details').eq('details->>name', 'Barcode fixture milk').single()
+  assert.equal(tracked.error, null, tracked.error?.message)
+  assert.equal(tracked.data.expiry, expectedDate)
+  assert.equal(tracked.data.date_type, 'use-by')
+  assert.equal(tracked.data.details.barcode, '9556041610018')
+  console.log('PASS shared barcode lookup and manual printed-date confirmation')
+
+  await seller.hash('#/sell?entry=manual')
+  await waitForControl(seller, '#wz-name')
+  await seller.type('#wz-name', 'Test Sealed Crackers')
+  await seller.type('#wz-cat', 'pantry')
+  await seller.type('#wz-desc', 'Sealed test crackers for pickup.')
+
+  for (const declaration of ['c1', 'c2']) await seller.check('[data-b="wz.' + declaration + '"]')
+  const nextStep = () => seller.eval("document.querySelector('#f-wz').requestSubmit()")
+  await nextStep()
   await until(seller, 'Add at least one product photo.')
-  await seller.attachTestPhoto('#bl-photos')
-  await seller.eval("document.querySelector('#f-bl').requestSubmit()")
-  await seller.click('[data-act=mok]')
-  await until(seller, 'The listing becomes visible to buyers when you confirm the units are set aside.')
-  published = (await seller.eval('return location.hash')).split('/').pop().split('?')[0]
-  await seller.click('[data-act=moved]')
-  await seller.click('[data-act=mok]')
-  await until(seller, 'Clearance Basket details')
+  await seller.attachTestPhoto('#wz-photos')
+  await nextStep()
+  await waitForControl(seller, '#wz-qty')
+  await seller.type('#wz-qty', '2')
+  await seller.type('#wz-orig', '8')
+  await seller.type('#wz-price', '4')
+  await nextStep()
+  await waitForControl(seller, '#wz-expiry')
+  await seller.check('[data-b="wz.expiryType"][value="best-before"]')
+  await seller.type('#wz-expiry', expectedDate)
+
+  await seller.click('#f-wz details summary')
+  await seller.type('#wz-pickFrom', '00:00')
+  await seller.type('#wz-pickTo', '23:59')
+  await nextStep()
+  await until(seller,'Review listing')
+
+  await nextStep()
+  await waitForControl(seller, '#main[data-page="listings"]')
+  await until(seller, 'Test Sealed Crackers')
+  const listing = await sellerApi.from('listings').select('id,status').eq('product_name','Test Sealed Crackers').eq('status','active').single()
+  assert.equal(listing.error, null, listing.error?.message)
+  published = listing.data.id
 
   await seller.hash('#/dashboard')
-  await until(seller, 'Needs your action')
+  await until(seller, 'Needs you today')
   assert.doesNotMatch(await seller.text('#main'), /request to accept or decline/)
 
   await buyer.hash('#/item/' + published)
   await until(buyer, 'Test Sealed Crackers')
   await buyer.click('[data-act=reserve]')
-  await buyer.click('[data-act=mok]')
+  await waitForControl(buyer,'[data-act=mok]');await buyer.click('[data-act=mok]')
   await until(buyer, 'Waiting for the seller')
   const id = (await buyer.eval('return location.hash')).split('/').pop()
   assert.equal((await read(buyerApi, id)).pin, undefined)
   assert.equal(await seller.eval('return document.visibilityState'), 'visible')
   await until(seller, '1 request to accept or decline', 38_000)
   assert.equal(await seller.eval('return location.hash'), '#/dashboard')
-  console.log('PASS the visible retailer Today page updates after a buyer reserves in another browser')
+  console.log('PASS the seller’s Today page updates after a buyer reserves in another browser')
   await seller.hash('#/reservation/' + id)
   await until(seller, 'Waiting for the seller')
   await seller.click('[data-act=raccept]')
-  await seller.click('[data-act=mok]')
+  await waitForControl(seller,'[data-act=mok]');await seller.click('[data-act=mok]')
   await until(seller, 'Ready for pickup')
   await buyer.reload()
   await until(buyer, 'Ready for pickup')
@@ -178,7 +168,7 @@ try {
     await seller.eval("document.querySelector('#f-wz').requestSubmit()")
     await seller.sleep(350)
   }
-  await until(seller, 'Listings')
+  await waitForControl(seller, '#main[data-page="listings"]')
   assert.deepEqual((await read(buyerApi, id)).terms, before.terms)
   await seller.hash('#/reservation/' + id)
   await until(seller, 'Ready for pickup')
@@ -225,8 +215,8 @@ try {
   console.log('PASS cleared shared notifications stay dismissed after reload')
   assert.deepEqual(seller.errors, [])
   assert.deepEqual(buyer.errors, [])
-  console.log('PASS independent browser sessions count, publish, reserve, accept, edit terms, and complete pickup')
+  console.log('PASS independent browsers publish, reserve, accept, preserve booked terms, and complete pickup')
 } finally {
   await Promise.all([seller.close(), buyer.close()])
-  if (published) await call(sellerApi, 'closeListing', { id: published, cancelOpen: true })
+  if (published) await sellerApi.rpc('freshsave_seller_command', { action: 'closeListing', input: { id: published, cancelOpen: true } })
 }

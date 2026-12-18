@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.119.2";
 import webPush from "npm:web-push@3.6.7";
 
 interface Delivery {
+  lang?: string;
   id: string;
   lease: string;
   endpoint: string;
@@ -29,8 +30,13 @@ function notification(job: Delivery) {
     ? reservationTitles.has(job.title) ? job.title : "Reservation update"
     : job.category === "stock" ? "Stock reminder" : "Food date reminder";
   return JSON.stringify({
-    title,
-    body: reservation ? "Open FreshSave to see your reservation." : "Open FreshSave to check your reminders.",
+    title: job.lang==="ms" ? ({
+      "New reservation request":"Permintaan tempahan baharu","Ready for pickup":"Sedia diambil",
+      "Reservation expired":"Tempahan tamat","Reservation declined":"Tempahan ditolak",
+      "Reservation cancelled":"Tempahan dibatalkan","Handover recorded":"Serahan direkod",
+      "Stock reminder":"Peringatan stok","Food date reminder":"Peringatan tarikh makanan"
+    } as Record<string,string>)[title] ?? "Kemas kini tempahan" : title,
+    body: job.lang==="ms" ? (reservation?"Buka FreshSave untuk melihat tempahan.":"Buka FreshSave untuk menyemak peringatan.") : reservation ? "Open FreshSave to see your reservation." : "Open FreshSave to check your reminders.",
     href: job.href,
     tag: job.notification_id,
   });

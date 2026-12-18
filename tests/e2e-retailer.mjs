@@ -14,14 +14,15 @@ await b.logout()
 
 // 2. Pak Din's dashboard and reservations
 await b.loginKeep('pakdin@freshsave.my')
-eq(await b.eval('return location.hash'), '#/dashboard', 'retailer lands on Store today')
+eq(await b.eval('return location.hash'), '#/market', 'the existing seller signs in like any user')
+await b.hash('#/dashboard')
 let page = await b.text('#main')
 ok(/request.*to accept or decline/.test(page) && /Respond by/.test(page), 'dashboard leads with requests to accept and their deadline')
-ok(/ended with units still in the basket/.test(page), 'dashboard flags the ended listing with units still in the basket')
+ok(/ended with units left/.test(page), 'dashboard flags the ended listing with units still in the basket')
 ok(/not visible yet/.test(await b.eval(`return document.querySelector('#main').textContent`)), 'dashboard flags a listing awaiting transfer (behind "Show more")')
 ok(/Show \d+ more/.test(page), 'dashboard shows three actions first and folds the rest')
 ok(!(await b.has('.stats.six')), 'six equal stat tiles replaced by an action queue')
-eq(await b.eval(`return [...document.querySelectorAll('#nav a > span')].map(label => label.textContent)`), ['Store today', 'Stock', 'Listings', 'Reservations'], 'retailer nav names each destination directly')
+eq(await b.eval(`return [...document.querySelectorAll('#nav a > span')].map(label => label.textContent)`), ['Today', 'My food', 'Find food', 'Reservations'], 'retailer nav names each destination directly')
 await b.hash('#/reservations?view=seller&tab=pending'); page = await b.text('#main'); ok(page.includes('Nurul Ain') && page.includes('Sample record'), 'sample pending request visible and tagged as sample')
 // accept Aisyah's request
 await b.act('raccept', `[data-id="${rid}"]`); ok((await b.modal()).includes('pickup code'), 'accept dialog explains hold, basket and code entry'); await b.act('mok'); await b.sleep(300)
@@ -38,7 +39,7 @@ await b.type('#ho-code', pin); await b.eval(`document.querySelector('#f-handover
 st = await b.state(); r = st.reservations.find((x) => x.id === rid); eq(r.status, 'completed', 'matching code completes the handover'); eq(r.handover.method, 'code', 'recorded as code-checked')
 page = await b.text('#main'); ok(page.includes('not independent proof'), 'record wording does not overclaim verification')
 // ledger after handover
-const L = (await b.state()).listings.find((l) => l.id === 'l6'); eq(L.total, 16, 'listing total unchanged'); 
+const L = (await b.state()).listings.find((l) => l.id === 'l6'); eq(L.total, 16, 'listing total unchanged');
 // 3. Edit listing price AFTER reservation → history unchanged
 await b.hash('#/sell/l6'); ok((await b.text('#main')).includes('currently hold units'), 'edit warns that product details are locked while buyers hold units')
 eq(await b.eval(`return document.querySelector('#wz-name').disabled`), true, 'product name locked while a reservation is open')
@@ -74,12 +75,12 @@ await b.hash('#/impact'); page = await b.text('#main'); ok(/disputed record/.tes
 await b.logout()
 
 // 5. direct listing wizard: rules + ledger
-await b.loginKeep('pakdin@freshsave.my'); await b.hash('#/sell'); 
+await b.loginKeep('pakdin@freshsave.my'); await b.hash('#/sell?entry=manual');
 await b.type('#wz-name', 'Test Sardines 155g'); await b.type('#wz-cat', 'pantry'); await b.type('#wz-desc', 'Sealed tin of sardines in tomato sauce')
 const catOpts = await b.eval(`return [...document.querySelectorAll('#wz-cat option')].map(o=>o.value).filter(Boolean)`); eq(catOpts, ['bakery', 'pantry', 'drinks'], 'listing categories limited to pilot-eligible ones')
-eq(await b.eval(`return [...document.querySelectorAll('#wz-pack option')].map(option => option.value).filter(Boolean)`), ['sealed', 'bakery'], 'only eligible food is selectable')
+ok(!await b.has('#wz-pack'),'only seller declarations are required')
 ok((await b.text('#main')).includes('Chilled, frozen'), 'ineligible food is explained before submission')
-await b.type('#wz-pack', 'sealed'); await b.eval(`document.querySelector('#f-wz').requestSubmit()`); await b.sleep(250)
+await b.eval(`document.querySelector('#f-wz').requestSubmit()`); await b.sleep(250)
 ok(/declarations needed|Declare that/.test(await b.text('#main')), 'sealed food still needs declarations')
 await b.check('[data-b="wz.c1"]'); await b.check('[data-b="wz.c2"]'); await b.eval(`document.querySelector('#f-wz').requestSubmit()`); await b.sleep(300)
 ok((await b.text('#main')).includes('Add at least one product photo.') && await b.has('.photo-picker[aria-invalid=true]'), 'direct listing requires a photo')
@@ -90,35 +91,28 @@ await b.type('#wz-qty', '4'); await b.eval(`document.querySelector('#f-wz').requ
 ok((await b.text('#main')).includes('Last collection day'), 'advanced to date + collection step')
 // use-by day rule
 const d3 = await b.eval(`const d=new Date(); d.setDate(d.getDate()+3); return d.toISOString().slice(0,10)`)
+await b.check('[data-b="wz.expiryType"][value="best-before"]')
 await b.type('#wz-expiry', '2000-01-01'); await b.eval(`document.querySelector('#f-wz').requestSubmit()`); await b.sleep(250); ok((await b.text('#main')).includes("past its printed date"), 'past date refused')
 await b.type('#wz-expiry', d3); await b.eval(`document.querySelector('[data-b="wz.expiryType"][value="use-by"]').click()`); await b.sleep(150)
-await b.type('#wz-pickupUntil', d3); await b.check('[data-b="wz.c3"]'); await b.eval(`document.querySelector('#f-wz').requestSubmit()`); await b.sleep(250)
+await b.type('#wz-pickupUntil', d3); await b.eval(`document.querySelector('#f-wz').requestSubmit()`); await b.sleep(250)
 ok((await b.text('#main')).includes('at least a day before') || (await b.text('#main')).includes('Use-by food must be collected by'), 'use-by food cannot be collected on its date')
 await b.type('#wz-pickupUntil', await b.eval(`return document.querySelector('#wz-pickupUntil').max`)); await b.eval(`document.querySelector('#f-wz').requestSubmit()`); await b.sleep(300)
 ok((await b.text('#main')).includes('Review listing'), 'valid window accepted → review')
 const nBatches = (await b.state()).batches.length
+ok(!await b.has('[data-b="wz.setAside"]'),'review publishes in one step')
 await b.eval(`document.querySelector('#f-wz').requestSubmit()`); await b.sleep(500)
 st = await b.state(); const nl = st.listings[0]
-ok(nl.name === 'Test Sardines 155g' && nl.total === 4 && nl.status === 'pending' && !nl.moved, 'published listing awaits physical transfer (not yet visible)')
+ok(nl.name === 'Test Sardines 155g' && nl.total === 4 && nl.status === 'active' && nl.moved, 'the new listing goes live once the seller confirms the units are set aside')
 eq(st.batches.length, nBatches + 1, 'direct listing creates a batch so one ledger covers all stock'); eq(st.batches[0].id, nl.batchId, 'listing linked to its batch')
 ok(!(await b.eval(`return document.body.innerText`)).includes('Update clearance status'), 'no free-form clearance status dropdown remains')
 ok(!(await b.has('select[data-cl]')), 'clearance dropdown removed from the Basket page')
-await b.hash('#/sell'); await b.type('#wz-name', 'Test Sardines 155g'); await b.type('#wz-cat', 'pantry'); await b.type('#wz-desc', 'Sealed tin of sardines in tomato sauce'); await b.type('#wz-pack', 'sealed'); await b.check('[data-b="wz.c1"]'); await b.check('[data-b="wz.c2"]')
+await b.hash('#/sell?entry=manual'); await b.type('#wz-name', 'Test Sardines 155g'); await b.type('#wz-cat', 'pantry'); await b.type('#wz-desc', 'Sealed tin of sardines in tomato sauce'); await b.check('[data-b="wz.c1"]'); await b.check('[data-b="wz.c2"]')
 await b.attachTestPhoto('#wz-photos')
 await b.eval(`document.querySelector('#f-wz').requestSubmit()`); await b.sleep(200); await b.type('#wz-orig', '5'); await b.type('#wz-price', '2.5'); await b.eval(`document.querySelector('#f-wz').requestSubmit()`); await b.sleep(200)
-await b.type('#wz-expiry', d3); await b.check('[data-b="wz.c3"]'); await b.eval(`document.querySelector('[data-b="wz.expiryType"][value="best-before"]').click()`); await b.eval(`document.querySelector('#f-wz').requestSubmit()`); await b.sleep(300)
+await b.type('#wz-expiry', d3); await b.check('[data-b="wz.expiryType"][value="best-before"]'); await b.eval(`document.querySelector('#f-wz').requestSubmit()`); await b.sleep(300)
 ok((await b.text('#main')).includes('already have a live listing'), 'same product + date cannot be listed twice')
-// basket transition drives visibility
-await b.hash('#/basket/' + nl.id); await b.act('moved'); await b.act('mok'); await b.sleep(300)
-st = await b.state(); ok(st.listings.find((l) => l.id === nl.id).status === 'active', 'confirming the move makes the listing live')
 await b.hash('#/listings?tab=ended'); page = await b.text('#main'); ok(page.includes("Jacob's Cream Crackers") && page.includes('Remove from sale'), 'expired listing offers Remove from sale')
 await b.act('lreturn'); await b.act('mok'); await b.sleep(300)
 st = await b.state(); const m4 = st.listings.find((l) => l.id === 'm4'); ok(m4.status === 'closed' && m4.withdrawn === 5 && m4.removedQty === 5, 'expired units close the listing and are excluded from relisting')
-// batch ledger view
-await b.hash('#/batch/b6'); page = await b.eval(`return document.querySelector('#main').textContent`); ok(page.includes('Handed over') && page.includes('Received') && page.includes('Every unit is counted once'), 'batch page shows unit accounting')
-// batch list form: cap
-await b.hash('#/batch/b7/list'); ok((await b.text('#main')).includes('At most'), 'batch listing form states the unit cap')
-await b.type('#bl-remaining', '31'); await b.type('#bl-orig', '6.5'); await b.type('#bl-price', '3'); await b.eval(`document.querySelector('#f-bl').requestSubmit()`); await b.sleep(250)
-ok((await b.text('#main')).includes('At most 30'), 'cannot list more units than were received')
 console.log('JS errors:', b.errors.length ? b.errors : 'none'); ok(b.errors.length === 0, 'no JavaScript errors')
 await b.close(); process.exit(done() ? 1 : 0)

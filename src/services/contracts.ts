@@ -9,15 +9,14 @@ import type {
   Notification,
   Preferences,
   Reservation,
-  Role,
   Session,
   StockUse,
   Store,
 } from "../domain/model.ts";
 import type { InventoryCounts } from "../domain/inventory.ts";
-import type { OcrDate } from "../domain/ocr-date.ts";
 
 export interface ViewQuery {
+  origin?:[number,number];
   page: string;
   id?: string;
   params?: URLSearchParams;
@@ -27,6 +26,7 @@ export interface ViewQuery {
 }
 
 export interface ViewData {
+  origin?:[number,number];
   session: Session | null;
   inventory: InventoryItem[];
   inventoryTotal?: number;
@@ -81,17 +81,14 @@ export interface Commands {
       name: string;
       email: string;
       password: string;
-      role: Role;
       loc: string;
-      store: string;
-      address: string;
     },
     Session | null
   >;
   resetPassword: Command<{ email: string }>;
   changePassword: Command<{ current: string; password: string }>;
   profile: Command<{ name: string; email: string; loc: string; store: string; address: string }>;
-  sellerPickup: Command<{ name: string; address: string }>;
+  sellerPickup: Command<{ pin?:[number,number]; name: string; address: string }>;
   preferences: Command<Partial<Preferences>>;
   hideOnboarding: Command<undefined>;
   resetDemo: Command<undefined>;
@@ -104,12 +101,10 @@ export interface Commands {
   deleteFood: Command<{ id: string }>;
   saveBarcode: Command<{ barcode: string; name: string; cat: string }, CatalogueItem>;
   findBarcode: Command<{ barcode: string }, CatalogueItem | null>;
-  dismissBatch: Command<{ id: string }>;
-  recountBatch: Command<{ id: string }>;
   offerBatch: Command<ListingInput & { id?: string; countedExtra?: boolean }, string>;
   moveListing: Command<{ id: string }>;
   closeListing: Command<{ id: string; cancelOpen?: boolean }>;
-  reserveListing: Command<{ id: string; qty: number; requestId: string }, string>;
+  reserveListing: Command<{ id: string; qty: number; requestId: string;pickupAddress?:string;pickupPin?:[number,number]|null }, string>;
   acceptReservation: Command<{ id: string }>;
   declineReservation: Command<{ id: string }>;
   cancelReservation: Command<{ id: string; reason?: string }>;
@@ -150,7 +145,6 @@ export function forbidden(): never {
 export interface Services {
   mode: "demo" | "supabase";
   push?: import("./push.ts").PushSettings;
-  readLabel?: (image: string, signal?: AbortSignal) => Promise<OcrDate>;
   read(query: ViewQuery): Promise<ViewData>;
   run<K extends keyof Commands>(
     name: K,

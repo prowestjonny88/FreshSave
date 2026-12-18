@@ -24,9 +24,7 @@ for (const role of ['individual', 'retailer']) {
     if (w === 1440 || w === 390) {
       const selector = w === 1440 ? '#nav' : '#bnav'
       await b.hash('#/reservations?tab=confirmed')
-      const labels = role === 'retailer'
-        ? ['Store today', 'Stock', 'Listings', 'Reservations']
-        : ['Today', 'My food', 'Find food', 'Reservations']
+      const labels = ['Today', 'My food', 'Find food', 'Reservations']
       eq(await b.eval(`return [...document.querySelectorAll('${selector} > a > span')].map(label => label.textContent)`), labels, `${role} @${w}px: navigation uses four destination labels`)
       eq(await b.eval(`return [...document.querySelectorAll('${selector} [aria-current="page"]')].map(link => link.getAttribute('href'))`), ['#/reservations'], `${role} @${w}px: Reservations is the only current destination`)
     }
@@ -43,7 +41,7 @@ for (const role of ['individual', 'retailer']) {
     if (w === 320) {
       ok(await b.eval(`const rect = document.querySelector('button[aria-label="Account menu"]').getBoundingClientRect(); return innerWidth === 320 && rect.right <= 320 && rect.left >= 0`), `${role} @320px: account menu is wholly inside the viewport`)
       if (role === 'retailer') {
-        await b.hash('#/sell')
+        await b.hash('#/sell?entry=manual')
         await b.attachTestPhoto('#wz-photos')
         ok(await b.eval(`
           const control = document.querySelector('.upl .slot button');
@@ -69,14 +67,14 @@ for (const role of ['individual', 'retailer']) {
     if (role === 'individual' && w === 390) {
       await b.hash('#/market')
       const market = await b.eval(`
-        const card = document.querySelector('#home .card');
+        const card = document.querySelector('#results .card');
         const navTop = document.querySelector('#bnav').getBoundingClientRect().top;
         return ['.nm', '.price'].every(selector => {
           const bounds = card.querySelector(selector).getBoundingClientRect();
           return bounds.top >= 0 && bounds.bottom <= navTop;
         });`)
       ok(market, 'phone market shows the first offer name and price above the bottom navigation')
-      ok(!(await b.has('#home .card .card-printed-date, #home .card .card-pickup')), 'phone cards leave the full dates and cutoff to the offer details')
+      ok(!(await b.has('#results .card .card-printed-date, #results .card .card-pickup')), 'phone cards leave the full dates and cutoff to the offer details')
       await b.eval(`document.querySelector('#q').focus()`)
       await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
       await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
@@ -87,11 +85,11 @@ for (const role of ['individual', 'retailer']) {
         const reserve = document.querySelector('[data-act=reserve]');
         return getComputedStyle(reserve).textAlign === 'center'
           && top('.product-heading') < top('.pickup-facts') && top('.pickup-facts') < top('[data-act=reserve]')
-          && top('[data-act=reserve]') < top('.product-gallery');`), 'phone shows pickup facts and Reserve before the gallery')
+          && top('.product-heading') < top('.product-gallery') && top('.product-gallery') < top('.pickup-facts');`), 'phone shows title, gallery, pickup facts and Reserve in order')
     }
     if (role === 'individual' && w <= 390) {
       await b.hash('#/item/l1')
-      ok(await b.eval(`const rect = document.querySelector('#pickup-heading').getBoundingClientRect(); return rect.top >= 0 && rect.bottom <= document.querySelector('#bnav').getBoundingClientRect().top`), `@${w}px: pickup details are immediately visible`)
+      ok(await b.eval(`const heading = document.querySelector('#pickup-heading'); heading.scrollIntoView({block:'center',behavior:'instant'}); const rect = heading.getBoundingClientRect(); return rect.top >= 0 && rect.bottom <= document.querySelector('#bnav').getBoundingClientRect().top`), `@${w}px: pickup details are unobstructed`)
       await b.eval(`const reserve = document.querySelector('[data-act=reserve]'); reserve.scrollIntoView({block:'center',behavior:'instant'});`)
       ok(await b.eval(`const reserve = document.querySelector('[data-act=reserve]'); const rect = reserve.getBoundingClientRect(); return rect.bottom < document.querySelector('#bnav').getBoundingClientRect().top && document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.closest('button') === reserve`), `@${w}px: Reserve is reachable above the fixed bottom navigation`)
       const unread = w === 320 ? 123 : 22
@@ -114,7 +112,7 @@ for (const role of ['individual', 'retailer']) {
           && button.getAttribute('aria-label') === 'Notifications, ${unread} unread';`), `@${w}px: ${unread} unread notifications fit without overlapping the account button`)
       await b.hash('#/market?browse=1')
       await b.send('Emulation.setFocusEmulationEnabled', { enabled: true })
-      await b.click('.filter-toggle')
+      await b.click('.filter-trigger')
       ok(await b.eval(`const drawer = document.querySelector('#filters'); return drawer.matches(':modal') && drawer.contains(document.activeElement)`), `@${w}px: opening filters moves focus into a modal`)
       ok(await b.eval(`
         const drawer = document.querySelector('#filters');
@@ -128,11 +126,9 @@ for (const role of ['individual', 'retailer']) {
       await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
       await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
       await b.sleep(150)
-      ok(await b.eval(`return !document.querySelector('#filters').open && document.activeElement.matches('.filter-toggle')`), `@${w}px: Escape closes filters and restores focus`)
+      ok(await b.eval(`return !document.querySelector('#filters').open && document.activeElement.matches('.filter-trigger')`), `@${w}px: Escape closes filters and restores focus`)
       await b.act('loc')
-      ok(await b.eval(`return document.activeElement.matches('#modal input[role=combobox]')`), `@${w}px: tapping the current area focuses the city search`)
-      await b.type('#modal input[role=combobox]', 'cher')
-      eq(await b.eval(`return [...document.querySelectorAll('#modal [role=option]')].map(option => option.textContent)`), ['Cheras, Kuala Lumpur'], `@${w}px: typing filters available neighbourhoods`)
+      ok(await b.has('#modal [data-act=setloc][data-id=cheras]') && !await b.has('#modal input'),'manual area choices are immediately available')
       await b.act('setloc', '[data-id=cheras]')
       ok(await b.eval(`return !document.querySelector('#ov').classList.contains('open') && document.activeElement.matches('.locbtn-mobile') && document.querySelector('#locName').textContent === 'Cheras'`), `@${w}px: selecting an area updates the header and restores focus`)
       await b.hash('#/reservations?tab=closed')

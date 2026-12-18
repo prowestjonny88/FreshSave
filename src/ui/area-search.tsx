@@ -1,3 +1,4 @@
+import {tr} from "../locale.ts";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { LOCATIONS } from "../data.js";
 import { areaOf } from "../domain/selectors.ts";
@@ -107,7 +108,7 @@ export function AreaSearch({
       }}
     >
       <label className="area-search-field">
-        <span>{inline ? "Your area" : "City or neighbourhood"}</span>
+        <span>{inline ? tr("Your area") : tr("City or neighbourhood")}</span>
         <input
           ref={input}
           id={inline ? "market-area" : undefined}
@@ -117,7 +118,7 @@ export function AreaSearch({
           aria-expanded={showOptions}
           aria-activedescendant={active >= 0 ? optionId(matches[active].id) : undefined}
           autoComplete="off"
-          placeholder="Search city or area"
+          placeholder={tr("Search city or area")}
           value={showOptions ? query : currentArea.short}
           onFocus={open}
           onClick={open}
@@ -131,7 +132,7 @@ export function AreaSearch({
       </label>
       {showOptions && (
         <div className="area-suggestions">
-          <div className="area-options" id={listId} role="listbox" aria-label="Areas">
+          <div className="area-options" id={listId} role="listbox" aria-label={tr("Areas")}>
             {matches.map((area) => (
               <Button
                 key={area.id}
@@ -150,9 +151,7 @@ export function AreaSearch({
             ))}
           </div>
           {!matches.length && (
-            <p className="mute" role="status">
-              No matching areas. Try a nearby neighbourhood.
-            </p>
+            <p className="mute" role="status">{tr("No matching areas. Try a nearby neighbourhood.")}</p>
           )}
         </div>
       )}

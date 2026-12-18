@@ -63,14 +63,6 @@ export const SEED_CATALOGUE = [
   { barcode: '9556089450010', name: 'Maggi Kari Instant Noodles 5 x 79g', cat: 'pantry', kind: 'noodles', src: 'user', by: 'Kedai Runcit Pak Din', ago: 12 },
 ]
 
-/* Prototype OCR scenarios (OCR is simulated – no real recognition runs). */
-export const SCAN_SAMPLES = [
-  { id: 'milk', label: 'Dutch Lady milk – clear label', name: 'Dutch Lady Full Cream Milk 1L', cat: 'dairy', kind: 'milk', result: 'success', et: 'use-by', exp: 4 },
-  { id: 'bread', label: 'Gardenia bread – blurry label', name: 'Gardenia Original Classic Bread 400g', cat: 'bakery', kind: 'bread', result: 'uncertain', et: 'best-before', exp: 3 },
-  { id: 'milo', label: 'Milo tin – date not visible', name: '', cat: '', kind: 'milo', result: 'failed', et: 'best-before', exp: null },
-]
-
-/* Pilot food rules. Seller declarations are NOT verified by FreshSave. */
 export const ELIGIBILITY = [
   { id: 'sealed', label: 'Sealed, packaged food stored at room temperature', ok: true },
   { id: 'bakery', label: 'Sealed, labelled bakery item stored at room temperature', ok: true },
@@ -103,16 +95,16 @@ export const SEED_LISTINGS = [
   L({ id: 'l3', name: 'Hup Seng Cream Crackers 428g', cat: 'pantry', kind: 'crackers', seller: 'jaya', orig: 6.9, price: 3.5, qty: 9, exp: 9, pu: 8, posted: 2, pack: 'sealed', desc: 'Sealed packs, best-before in about a week.', instr: 'Collect from the Customer Service Counter. Show your pickup code.' }),
   L({ id: 'l4', name: 'Maggi Kari Instant Noodles 5 x 79g', cat: 'pantry', kind: 'noodles', seller: 'segar', orig: 6.5, price: 3.9, qty: 15, exp: 8, pu: 7, posted: 8, pack: 'sealed', desc: 'Sealed multipack, dry noodles.', instr: 'Collect at the cashier counter. Show your pickup code.', pickFrom: '08:00', pickTo: '22:00' }),
   L({ id: 'l5', name: "Yeo's Chrysanthemum Tea 250ml x 6 (UHT packs)", cat: 'drinks', kind: 'juice', seller: 'econ', orig: 9.9, price: 5.5, qty: 6, exp: 6, pu: 5, posted: 6, pack: 'sealed', desc: 'Sealed 6-pack of long-life drink cartons.', instr: 'Collect at the Customer Service desk with your pickup code.', pickFrom: '08:00' }),
-  L({ id: 'l6', name: 'Milo Activ-Go Chocolate Malt Powder 450g (refill pack)', cat: 'pantry', kind: 'milo', seller: 'pakdin', orig: 12.9, price: 8.0, qty: 12, exp: 6, pu: 5, posted: 20, pack: 'sealed', batchId: 'b6', desc: 'Sealed refill packs, best-before in under a week.', instr: 'Ask at the cashier for the FreshSave Clearance Basket and show your pickup code.', pickFrom: '10:00' }),
+  L({ id: 'l6', name: 'Milo Activ-Go Chocolate Malt Powder 450g (refill pack)', cat: 'pantry', kind: 'milo', seller: 'pakdin', orig: 12.9, price: 8.0, qty: 12, exp: 6, pu: 5, posted: 20, pack: 'sealed', batchId: 'b6', desc: 'Sealed refill packs, best-before in under a week.', instr: 'Show your pickup code at the cashier.', pickFrom: '10:00' }),
   L({ id: 'l9', name: 'Nescafé Classic Instant Coffee 100g jar', cat: 'drinks', kind: 'milo', seller: 'village', orig: 14.9, price: 8.9, qty: 9, exp: 11, pu: 9, posted: 12, pack: 'sealed', desc: 'Sealed jars with intact safety seal.', instr: 'Show your pickup code at Customer Service.' }),
   L({ id: 'l11', name: 'Faiza Basmathi Rice 5kg', cat: 'pantry', kind: 'rice', seller: 'econ', orig: 32.9, price: 21.0, qty: 4, exp: 7, pu: 6, posted: 30, pack: 'sealed', desc: 'Sealed 5kg bag approaching its best-before date.', instr: 'Collect from the service desk with your pickup code.', pickFrom: '08:00' }),
   L({ id: 'l14', name: 'Kek Pisang Banana Cake (sealed, labelled box)', cat: 'bakery', kind: 'cake', seller: 'aminah', orig: 18.0, price: 9.0, qty: 3, exp: 2, pu: 1, posted: 2, pack: 'bakery', expiryType: 'use-by', desc: 'Whole banana cake baked yesterday, sealed in a box labelled with ingredients and a use-by date. Not refrigerated.', instr: 'Collect at the shop counter.', pickFrom: '14:00', pickTo: '18:00' }),
   L({ id: 'l15', name: 'Seri Murni Cooking Oil 2kg', cat: 'pantry', kind: 'oil', seller: 'village', orig: 17.5, price: 11.5, qty: 6, exp: 6, pu: 5, posted: 40, pack: 'sealed', desc: 'Sealed bottle approaching its best-before date.', instr: 'Show your pickup code at Customer Service.' }),
   // Kedai Runcit Pak Din (retailer demo account)
-  L({ id: 'm1', name: 'Gardenia Wholemeal Bread 400g', cat: 'bakery', kind: 'bread', seller: 'pakdin', orig: 4.2, price: 2.0, qty: 6, exp: 2, pu: 1, posted: 0.3, status: 'pending', moved: false, pack: 'bakery', batchId: 'b2', desc: 'Sealed wholemeal loaf, kept on an ambient shelf.', instr: 'Ask at the cashier for the FreshSave Clearance Basket and show your pickup code.', pickFrom: '10:00' }),
-  L({ id: 'm2', name: 'ABC Kicap Manis 600ml', cat: 'pantry', kind: 'soy', seller: 'pakdin', orig: 7.9, price: 4.0, qty: 0, exp: 20, pu: 14, posted: 26, pack: 'sealed', batchId: 'b3', desc: 'Sealed bottle, label slightly scuffed.', instr: 'Ask at the cashier for the FreshSave Clearance Basket and show your pickup code.', pickFrom: '10:00' }),
-  L({ id: 'm3', name: 'Gardenia Raisin Loaf 400g', cat: 'bakery', kind: 'bread', seller: 'pakdin', orig: 4.5, price: 2.2, qty: 0, exp: 1, pu: 0, posted: 72, pack: 'bakery', batchId: 'b4', desc: 'Sealed raisin loaf, ambient shelf.', instr: 'Ask at the cashier for the FreshSave Clearance Basket.', pickFrom: '10:00' }),
-  L({ id: 'm4', name: "Jacob's Cream Crackers 428g", cat: 'pantry', kind: 'crackers', seller: 'pakdin', orig: 6.5, price: 3.0, qty: 5, exp: -2, pu: -2, posted: 140, pack: 'sealed', batchId: 'b5', desc: 'Sealed tin.', instr: 'Ask at the cashier for the FreshSave Clearance Basket.', pickFrom: '10:00' }),
+  L({ id: 'm1', name: 'Gardenia Wholemeal Bread 400g', cat: 'bakery', kind: 'bread', seller: 'pakdin', orig: 4.2, price: 2.0, qty: 6, exp: 2, pu: 1, posted: 0.3, status: 'pending', moved: false, pack: 'bakery', batchId: 'b2', desc: 'Sealed wholemeal loaf, kept on an ambient shelf.', instr: 'Show your pickup code at the cashier.', pickFrom: '10:00' }),
+  L({ id: 'm2', name: 'ABC Kicap Manis 600ml', cat: 'pantry', kind: 'soy', seller: 'pakdin', orig: 7.9, price: 4.0, qty: 0, exp: 20, pu: 14, posted: 26, pack: 'sealed', batchId: 'b3', desc: 'Sealed bottle, label slightly scuffed.', instr: 'Show your pickup code at the cashier.', pickFrom: '10:00' }),
+  L({ id: 'm3', name: 'Gardenia Raisin Loaf 400g', cat: 'bakery', kind: 'bread', seller: 'pakdin', orig: 4.5, price: 2.2, qty: 0, exp: 1, pu: 0, posted: 72, pack: 'bakery', batchId: 'b4', desc: 'Sealed raisin loaf, ambient shelf.', instr: 'Show your pickup code at the cashier.', pickFrom: '10:00' }),
+  L({ id: 'm4', name: "Jacob's Cream Crackers 428g", cat: 'pantry', kind: 'crackers', seller: 'pakdin', orig: 6.5, price: 3.0, qty: 5, exp: -2, pu: -2, posted: 140, pack: 'sealed', batchId: 'b5', desc: 'Sealed tin.', instr: 'Show your pickup code at the cashier.', pickFrom: '10:00' }),
 ]
 
 // d = days from today for expiry; rec/pur = days ago recorded/purchased; et = date type printed on pack

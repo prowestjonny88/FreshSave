@@ -1,3 +1,4 @@
+import { tr, selectLanguage } from "../locale.ts";
 import {
   createContext,
   useContext,
@@ -13,6 +14,8 @@ import { showDeviceReminders } from "../services/reminders.ts";
 import { LoadingView } from "./loading.tsx";
 
 interface Settings {
+  origin?: [number, number];
+  setOrigin: (point?: [number, number]) => void;
   distance: number | "all";
   setDistance: (value: number | "all") => void;
 }
@@ -20,7 +23,6 @@ export interface UI extends Settings {
   data: ViewData;
   mode: Services["mode"];
   push?: Services["push"];
-  readLabel?: Services["readLabel"];
   routeStatus: ReactNode;
   routePending: boolean;
   run: Services["run"];
@@ -39,7 +41,8 @@ export function useUI() {
 
 export function Provider({ services, children }: { services: Services; children: ReactNode }) {
   const location = useLocation();
-  const [distance, setDistance] = useState<Settings["distance"]>(5);
+  const [distance, setDistance] = useState<Settings["distance"]>("all");
+  const [origin, setOrigin] = useState<[number, number]>();
   const [revision, setRevision] = useState(0);
   const [view, setView] = useState<{
     key: string;
@@ -55,8 +58,7 @@ export function Provider({ services, children }: { services: Services; children:
   const dialogRef = useRef<HTMLDivElement>(null);
   const dialogLock = useRef<symbol | null>(null);
   const key = location.pathname + location.search;
-  const retailerDashboard =
-    location.pathname === "/dashboard" && view?.data.session?.user.role === "retailer";
+  const dashboard = location.pathname === "/dashboard";
   const refresh = () => setRevision((value) => value + 1);
 
   useEffect(() => services.subscribe(refresh), [services]);
@@ -64,7 +66,7 @@ export function Provider({ services, children }: { services: Services; children:
     window.addEventListener("focus", refresh);
     const reservationScreen = /^\/reservations?(?:\/|$)/.test(location.pathname);
     const timer =
-      services.mode === "demo" || reservationScreen || retailerDashboard
+      services.mode === "demo" || reservationScreen || dashboard
         ? setInterval(
             () => {
               if (!document.hidden) refresh();
@@ -76,7 +78,7 @@ export function Provider({ services, children }: { services: Services; children:
       window.removeEventListener("focus", refresh);
       clearInterval(timer);
     };
-  }, [services, location.pathname, retailerDashboard]);
+  }, [services, location.pathname, dashboard]);
   useEffect(() => {
     const [, page = "", id] = location.pathname.split("/");
     const params = new URLSearchParams(location.search);
@@ -84,6 +86,7 @@ export function Provider({ services, children }: { services: Services; children:
     services
       .read({
         page,
+        origin,
         id,
         params,
         distance,
@@ -92,6 +95,8 @@ export function Provider({ services, children }: { services: Services; children:
       })
       .then((data) => {
         if (active) {
+          if (!data.session) setOrigin(undefined);
+          if (data.session?.user.prefs.language) selectLanguage(data.session.user.prefs.language);
           setView({ key, distance, data });
           setFailure(undefined);
           if (data.session && services.mode === "demo")
@@ -102,13 +107,14 @@ export function Provider({ services, children }: { services: Services; children:
         if (active)
           setFailure({
             key,
-            message: cause instanceof Error ? cause.message : "FreshSave could not load this page.",
+            message:
+              cause instanceof Error ? cause.message : tr("FreshSave could not load this page."),
           });
       });
     return () => {
       active = false;
     };
-  }, [services, key, distance, revision, location.pathname, location.search]);
+  }, [services, key, origin, distance, revision, location.pathname, location.search]);
 
   function close() {
     if (dialogLock.current) return;
@@ -203,7 +209,9 @@ export function Provider({ services, children }: { services: Services; children:
     name: K,
     input: Commands[K]["input"],
   ): Promise<Result<Commands[K]["output"]>> {
-    return services.run(name, input);
+    const result = await services.run(name, input);
+    if (!result.ok) result.error.message = tr(result.error.message);
+    return result;
   }
 
   const error = failure?.key === key ? failure.message : undefined;
@@ -211,7 +219,7 @@ export function Provider({ services, children }: { services: Services; children:
   const routePending = !error && (view?.key !== key || view.distance !== distance);
   const routeStatus = error ? (
     <div className="empty" role="alert">
-      <h1>Could not load FreshSave</h1>
+      <h1>{tr("Could not load FreshSave")}</h1>
       <p>{error}</p>
       <button
         className="btn"
@@ -220,7 +228,7 @@ export function Provider({ services, children }: { services: Services; children:
           refresh();
         }}
       >
-        Retry
+        {tr("Retry")}
       </button>
     </div>
   ) : pagePending ? (
@@ -235,10 +243,11 @@ export function Provider({ services, children }: { services: Services; children:
   return (
     <Context.Provider
       value={{
-        data: view.data,
+        data: { ...view.data, origin },
+        origin,
+        setOrigin,
         mode: services.mode,
         push: services.push,
-        readLabel: services.readLabel,
         routeStatus,
         routePending,
         distance,
@@ -288,7 +297,7 @@ export function Provider({ services, children }: { services: Services; children:
                   await item.undo?.();
                 }}
               >
-                Undo
+                {tr("Undo")}
               </button>
             )}
           </div>

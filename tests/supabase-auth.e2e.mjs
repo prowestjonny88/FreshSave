@@ -55,11 +55,7 @@ async function logout() {
 
 try {
   await b.goto(new URL('#/register', BASE_URL).href)
-  assert.equal(await b.has('[data-r=retailer]'), true)
-  await b.click('[data-r=retailer]')
-  assert.match(await b.text('.auth-card'), /reviews your store application/)
-  assert.equal(await b.has('#a-address'), true)
-  await b.click('[data-r=individual]')
+  assert.equal(await b.has('[data-act=role], #a-address'), false)
   await b.type('#a-name', 'Confirmation Test Buyer')
   await b.type('#a-email', email)
   await b.type('#a-pw', initialPassword)

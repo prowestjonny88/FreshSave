@@ -1,6 +1,6 @@
 # FreshSave
 
-FreshSave tracks food dates and lets buyers reserve sealed surplus from local retailers for pickup. The frontend is a React and TypeScript app built with Vite and styled with Tailwind CSS.
+FreshSave tracks food dates and lets anyone list or reserve sealed surplus for pickup. The frontend uses React, TypeScript, Vite, and Tailwind CSS.
 
 See [what FreshSave learned from UM Marketspace](docs/um-marketspace-learnings.md) for the design decisions behind the visual redesign.
 
@@ -15,9 +15,9 @@ pnpm dev --host 127.0.0.1
 
 Open [FreshSave](http://127.0.0.1:8443/). The standalone demo is the default, including in Figma Make. Its two sample accounts and records are stored in the browser. The login page has shortcuts for both accounts.
 
-**Add food** and **Add stock** can read the printed date and any visible barcode from the same pack photo. FreshSave looks up the barcode in its catalogue and asks you to check the suggested date and type against the pack before saving. Upload, manual entry, and standalone barcode lookup are available. Sample scans are available in demo mode. Optional device reminders require browser permission and work while FreshSave is open.
+Choose **Scan barcode** or **Enter by hand** in **Add food** or **Sell food**. A barcode can fill the product name and category. Enter and confirm the date and date type from the pack. Optional device reminders require browser permission and work while FreshSave is open.
 
-New Rescue listings require at least one product photo, including listings created from Stock. Sellers get up to two hours during published pickup hours to respond. The response deadline leaves 30 minutes before the final pickup cutoff, and the buyer gets a separate collection deadline after acceptance.
+New listings require at least one product photo. Sellers get up to two hours during published pickup hours to respond. The response deadline leaves 30 minutes before the final pickup cutoff, and the buyer gets a separate collection deadline after acceptance.
 
 ## Run the shared local app
 
@@ -26,7 +26,7 @@ New Rescue listings require at least one product photo, including listings creat
 3. Copy `.env.example` to `.env.local` and set `VITE_FRESHSAVE_MODE=supabase`. Set `VITE_SUPABASE_PUBLISHABLE_KEY` to the local publishable key from `pnpm exec supabase status`. Keep administrative keys out of Vite environment variables.
 4. Run `pnpm dev --host 127.0.0.1` and open FreshSave in two independent browser profiles. Sign into one with `retailer@freshsave.test` and the other with `buyer@freshsave.test`. The test password is `demo1234` for both.
 
-The retailer has an unchecked **Test Sealed Crackers** batch. Open **Stock**, enter the shelf count, add a test product photo, and confirm the move to the Clearance Basket. The buyer can then reserve the listing and see their pickup code after the retailer accepts. The retailer can enter the code to record handover. These accounts and fixtures are for local testing.
+In the seller session, open **Sell food**, enter a product, add a test product photo, and confirm the units are set aside before publishing. Reserve a unit from the buyer session. Accept it as the seller, get the pickup code as the buyer, and enter it as the seller to record the handover.
 
 Run `pnpm db:reset` to rebuild the local database from the migrations and seed. This clears the current FreshSave database. Run `pnpm exec supabase stop --project-id freshsave-local` to stop this project.
 
@@ -38,7 +38,7 @@ See [Web Push setup](docs/web-push.md) to enable background device alerts in Sup
 
 ## How the code is organized
 
-- `src/App.tsx` defines hash routes and role-specific navigation. React screens live in `src/ui`.
+- `src/App.tsx` defines hash routes and shared navigation. React screens live in `src/ui`.
 - `src/domain` holds typed records, stock calculations, barcode validation, and Malaysian pickup-date rules. Screens use the feature contract in `src/services/contracts.ts`.
 - The demo adapter reads the existing browser store. The Supabase adapter uses Auth and calls the database for stock and reservation changes. PostgreSQL keeps booked terms and reservation events and enforces permissions and stock limits.
 

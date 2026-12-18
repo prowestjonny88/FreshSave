@@ -1,3 +1,4 @@
+import {tr} from "../locale.ts";
 import { Select } from "./select.tsx";
 import { useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -30,9 +31,9 @@ import { useUI } from "./state.tsx";
 import { FoodForm } from "./tracking.tsx";
 
 const reasons: Record<string, string> = {
-  "no-response": "Seller did not respond in time",
-  "not-collected": "Not collected before the deadline",
-  "food-expired": "The food date passed before collection",
+  "no-response": tr("Seller did not respond in time"),
+  "not-collected": tr("Not collected before the deadline"),
+  "food-expired": tr("The food date passed before collection"),
 };
 const time = (r: Reservation) =>
   r.status === "confirmed"
@@ -57,21 +58,21 @@ const statusTone = (r: Reservation) =>
 const status = (r: Reservation) => {
   switch (r.status) {
     case "pending":
-      return "Awaiting seller";
+      return tr("Awaiting seller");
     case "confirmed":
-      return "Ready for pickup";
+      return tr("Ready for pickup");
     case "completed":
       return r.disputed
-        ? "Handover disputed"
+        ? tr("Handover disputed")
         : r.handover.method === "simulated"
-          ? "Simulated handover recorded"
-          : "Handover recorded";
+          ? tr("Simulated handover recorded")
+          : tr("Handover recorded");
     case "cancelled":
       return "Cancelled by " + (r.by || "user");
     case "declined":
-      return "Declined by seller";
+      return tr("Declined by seller");
     case "expired":
-      return "Expired";
+      return tr("Expired");
   }
 };
 
@@ -79,11 +80,10 @@ function PickupCode({ r }: { r: Extract<Reservation, { status: "confirmed" }> })
   return (
     <div className="codebar">
       <div>
-        <div className="mute sm">Show this pickup code to the seller</div>
+        <div className="mute sm">{tr("Show this pickup code to the seller")}</div>
         <div className="code">{r.pin || "—"}</div>
       </div>
-      <p className="mute sm">
-        Collect by <b>{formatDeadline(r.collectBy)}</b>
+      <p className="mute sm">{tr("Collect by")} <b>{formatDeadline(r.collectBy)}</b>
       </p>
     </div>
   );
@@ -101,7 +101,7 @@ function Handover({ r }: { r: Reservation }) {
   const checkError = error?.field === "checks" ? error.message : undefined;
   return (
     <>
-      <h3 id="m-title">Complete handover</h3>
+      <h3 id="m-title">{tr("Complete handover")}</h3>
       <form
         ref={formRef}
         id="f-handover"
@@ -111,7 +111,7 @@ function Handover({ r }: { r: Reservation }) {
           event.preventDefault();
           if (busy) return;
           if (!item || !paid) {
-            setError({ field: "checks", message: "Tick both boxes to confirm the handover." });
+            setError({ field: "checks", message: tr("Tick both boxes to confirm the handover.") });
             return;
           }
           const unlock = lockDialog();
@@ -127,7 +127,7 @@ function Handover({ r }: { r: Reservation }) {
           if (!currentDialog) return;
           if (result.ok) {
             close();
-            notify("Handover recorded");
+            notify(tr("Handover recorded"));
           } else if (result.error.code === "expired") {
             close();
             notify(result.error.message);
@@ -138,15 +138,14 @@ function Handover({ r }: { r: Reservation }) {
           }
         }}
       >
-        <p>Ask {r.buyerName} for the 4-digit pickup code shown in their reservation.</p>
+        <p>{tr("Ask")} {r.buyerName} for the 4-digit pickup code shown in their reservation.</p>
         {mode === "demo" && r.sample && r.pin && (
-          <Note danger>
-            Sample buyer’s pickup code: <b>{r.pin}</b>
+          <Note danger>{tr("Sample buyer’s pickup code:")} <b>{r.pin}</b>
           </Note>
         )}
         <Field
           id="ho-code"
-          label="Buyer’s pickup code"
+          label={tr("Buyer’s pickup code")}
           error={error?.field === "code" ? error.message : undefined}
         >
           <input
@@ -160,15 +159,14 @@ function Handover({ r }: { r: Reservation }) {
           />
         </Field>
         <fieldset className="handover-checks">
-          <legend>Handover checks</legend>
+          <legend>{tr("Handover checks")}</legend>
           <Check
             id="ho-item"
             checked={item}
             aria-invalid={(!!checkError && !item) || undefined}
             aria-describedby={checkError && !item ? "ho-checks-error" : undefined}
             onChange={(event) => setItem(event.target.checked)}
-          >
-            I handed over {r.qty} × {r.terms.name}, sealed, with the printed date unchanged
+          >{tr("I handed over")} {r.qty} × {r.terms.name}, sealed, with the printed date unchanged
           </Check>
           <Check
             id="ho-pay"
@@ -176,8 +174,7 @@ function Handover({ r }: { r: Reservation }) {
             aria-invalid={(!!checkError && !paid) || undefined}
             aria-describedby={checkError && !paid ? "ho-checks-error" : undefined}
             onChange={(event) => setPaid(event.target.checked)}
-          >
-            I received {rm(r.terms.price * r.qty)} in person
+          >{tr("I received")} {rm(r.terms.price * r.qty)} in person
           </Check>
           {checkError && (
             <p id="ho-checks-error" className="formerr" role="alert">
@@ -185,13 +182,11 @@ function Handover({ r }: { r: Reservation }) {
             </p>
           )}
         </fieldset>
-        <p className="mute sm">A matching pickup code records a handover in FreshSave.</p>
+        <p className="mute sm">{tr("A matching pickup code records a handover in FreshSave.")}</p>
         <div className="macts">
-          <Button className="btn sec" disabled={busy} onClick={close}>
-            Cancel
-          </Button>
+          <Button className="btn sec" disabled={busy} onClick={close}>{tr("Cancel")}</Button>
           <Button type="submit" className="btn sage" pending={busy}>
-            {busy ? "Recording…" : "Record handover"}
+            {busy ? tr("Recording…") : tr("Record handover")}
           </Button>
         </div>
       </form>
@@ -201,21 +196,21 @@ function Handover({ r }: { r: Reservation }) {
 
 function Cancellation({ r, seller }: { r: Reservation; seller: boolean }) {
   const { run } = useUI(),
-    [reason, setReason] = useState("Stock is no longer available");
+    [reason, setReason] = useState(tr("Stock is no longer available"));
   return (
     <Confirm
-      title={seller ? "Cancel this confirmed pickup?" : "Cancel this reservation?"}
-      action="Cancel reservation"
+      title={seller ? tr("Cancel this confirmed pickup?") : tr("Cancel this reservation?")}
+      action={tr("Cancel reservation")}
       danger
       submit={() => run("cancelReservation", { id: r.id, reason: seller ? reason : undefined })}
     >
       <p>{units(r.qty)} will be released back to the listing.</p>
       {seller && (
-        <Field label="Reason (shown to the buyer)" id="cx-reason">
+        <Field label={tr("Reason (shown to the buyer)")} id="cx-reason">
           <Select id="cx-reason" value={reason} onChange={(event) => setReason(event.target.value)}>
-            <option>Stock is no longer available</option>
-            <option>Item found damaged</option>
-            <option>Other</option>
+            <option>{tr("Stock is no longer available")}</option>
+            <option>{tr("Item found damaged")}</option>
+            <option>{tr("Other")}</option>
           </Select>
         </Field>
       )}
@@ -240,10 +235,10 @@ function ReservationActions({
     return (
       <Link className={"btn sm" + (r.status === "confirmed" ? "" : " sec")} to={link}>
         {r.status === "confirmed"
-          ? "Show pickup code"
+          ? tr("Show pickup code")
           : r.status === "completed"
-            ? "View record"
-            : "View"}
+            ? tr("View record")
+            : tr("View")}
       </Link>
     );
   }
@@ -258,8 +253,8 @@ function ReservationActions({
             onClick={() =>
               dialog(
                 <Confirm
-                  title="Decline this request?"
-                  action="Decline"
+                  title={tr("Decline this request?")}
+                  action={tr("Decline")}
                   danger
                   submit={() => run("declineReservation", { id: r.id })}
                 >
@@ -267,9 +262,7 @@ function ReservationActions({
                 </Confirm>,
               )
             }
-          >
-            Decline
-          </Button>
+          >{tr("Decline")}</Button>
           <Button
             className="btn sm sage"
             act="raccept"
@@ -277,9 +270,9 @@ function ReservationActions({
             onClick={() =>
               dialog(
                 <Confirm
-                  title="Accept this request?"
-                  action="Accept"
-                  pendingLabel="Accepting…"
+                  title={tr("Accept this request?")}
+                  action={tr("Accept")}
+                  pendingLabel={tr("Accepting…")}
                   submit={() => run("acceptReservation", { id: r.id })}
                 >
                   <p>
@@ -287,17 +280,14 @@ function ReservationActions({
                     {rm(r.qty * terms.price)} in person.
                   </p>
                   <ul className="plainlist">
-                    <li>
-                      Hold {units(r.qty)} from the Clearance Basket for {r.buyerName}.
+                    <li>{tr("Set aside")} {units(r.qty)} for {r.buyerName}.
                     </li>
-                    <li>At pickup, ask the buyer for their 4-digit pickup code.</li>
+                    <li>{tr("At pickup, ask the buyer for their 4-digit pickup code.")}</li>
                   </ul>
                 </Confirm>,
               )
             }
-          >
-            Accept
-          </Button>
+          >{tr("Accept")}</Button>
         </>
       )}
       {seller && r.status === "confirmed" && (
@@ -308,18 +298,14 @@ function ReservationActions({
               act="rcancelseller"
               data-id={r.id}
               onClick={() => dialog(<Cancellation r={r} seller />)}
-            >
-              Cancel pickup
-            </Button>
+            >{tr("Cancel pickup")}</Button>
           )}
           <Button
             className="btn sm sage"
             act="rhandover"
             data-id={r.id}
             onClick={() => dialog(<Handover r={r} />)}
-          >
-            Complete handover
-          </Button>
+          >{tr("Complete handover")}</Button>
         </>
       )}
       {!seller && detail && (
@@ -333,9 +319,7 @@ function ReservationActions({
                 void run("openThread", { sellerId: terms.sellerId, listingId: r.listingId });
                 navigate("?chat=" + terms.sellerId);
               }}
-            >
-              Try demo chat
-            </Button>
+            >{tr("Try demo chat")}</Button>
           )}
           {open(r) && (
             <Button
@@ -343,9 +327,7 @@ function ReservationActions({
               act="rcancel"
               data-id={r.id}
               onClick={() => dialog(<Cancellation r={r} seller={false} />)}
-            >
-              Cancel reservation
-            </Button>
+            >{tr("Cancel reservation")}</Button>
           )}
           {r.status === "confirmed" && mode === "demo" && data.stores[terms.sellerId]?.sample && (
             <Button
@@ -355,8 +337,8 @@ function ReservationActions({
               onClick={() =>
                 dialog(
                   <Confirm
-                    title="Simulate the seller’s handover?"
-                    action="Simulate handover"
+                    title={tr("Simulate the seller’s handover?")}
+                    action={tr("Simulate handover")}
                     submit={() =>
                       run("completeHandover", {
                         id: r.id,
@@ -367,16 +349,11 @@ function ReservationActions({
                       })
                     }
                   >
-                    <p>
-                      This sample seller has no account. Simulated handovers are excluded from
-                      activity totals.
-                    </p>
+                    <p>{tr("This sample seller has no account. Simulated handovers are excluded from activity totals.")}</p>
                   </Confirm>,
                 )
               }
-            >
-              Simulate seller handover
-            </Button>
+            >{tr("Simulate seller handover")}</Button>
           )}
           {r.status === "completed" && !r.disputed && (
             <>
@@ -388,27 +365,21 @@ function ReservationActions({
                   onClick={() =>
                     dialog(
                       <Confirm
-                        title="Report a problem with this handover?"
-                        action="Report problem"
+                        title={tr("Report a problem with this handover?")}
+                        action={tr("Report problem")}
                         danger
                         submit={() => run("disputeReservation", { id: r.id })}
                       >
-                        <p>
-                          The handover will be marked as disputed and excluded from activity totals.
-                        </p>
+                        <p>{tr("The handover will be marked as disputed and excluded from activity totals.")}</p>
                       </Confirm>,
                     )
                   }
-                >
-                  Report a problem
-                </Button>
+                >{tr("Report a problem")}</Button>
               )}
             </>
           )}
           {!open(r) && (
-            <Link className="btn sec" to="/market">
-              Find more food
-            </Link>
+            <Link className="btn sec" to="/market">{tr("Find more food")}</Link>
           )}
         </>
       )}
@@ -420,18 +391,17 @@ export function ReservationList() {
   const { data } = useUI(),
     [params] = useSearchParams(),
     user = data.session?.user;
-  const retailer = user?.role === "retailer";
-  const hasListings = retailer || data.session?.store.pickupReady === true;
-  const seller = hasListings && (params.get("view") === "seller" || (retailer && !params.has("view")));
+  const hasListings = data.session?.store.pickupReady === true;
+  const seller = hasListings && params.get("view") === "seller";
   const side = seller ? "seller" : "buyer";
   const rows = data.reservations.filter((r) =>
     seller ? r.terms.sellerId === user?.sellerId : r.buyerId === user?.id,
   );
   const tabs = [
-    ["pending", seller ? "Needs response" : "Awaiting seller"],
-    ["confirmed", "Ready for pickup"],
-    ["completed", "Handed over"],
-    ["closed", "Closed"],
+    ["pending", seller ? tr("Needs response") : tr("Awaiting seller")],
+    ["confirmed", tr("Ready for pickup")],
+    ["completed", tr("Handed over")],
+    ["closed", tr("Closed")],
   ];
   const inTab = (r: Reservation, key: string) =>
     key === "closed" ? !open(r) && r.status !== "completed" : r.status === key;
@@ -451,31 +421,27 @@ export function ReservationList() {
   return (
     <>
       <Heading
-        group={seller ? "Rescue" : undefined}
-        title={seller ? "Customer orders" : hasListings ? "My own orders" : "My reservations"}
+
+        title={seller ? tr("Customer orders") : hasListings ? tr("My own orders") : tr("My reservations")}
         sub={
           seller
-            ? "Manage pickup reservations for your listings."
+            ? tr("Manage pickup reservations for your listings.")
             : hasListings
-              ? "View food you reserved from other sellers."
-              : "Reserved food to collect. Pay the seller in person."
+              ? tr("View food you reserved from other sellers.")
+              : tr("Reserved food to collect. Pay the seller in person.")
         }
       />
       {hasListings && (
         <div className="seg">
-          <Link className={seller ? "on" : ""} to="/reservations?view=seller&tab=pending">
-            Customer orders
-          </Link>
-          <Link className={seller ? "" : "on"} to="/reservations?view=buyer">
-            My orders
-          </Link>
+          <Link className={seller ? "on" : ""} to="/reservations?view=seller&tab=pending">{tr("Customer orders")}</Link>
+          <Link className={seller ? "" : "on"} to="/reservations?view=buyer">{tr("My orders")}</Link>
         </div>
       )}
       {next && (
         <section className="nextpick">
           <div className="np-h">
             <div>
-              <span className="kicker k-rescue">Next pickup</span>
+              <span className="kicker k-rescue">{tr("Next pickup")}</span>
               <h2>{next.terms.name}</h2>
             </div>
           </div>
@@ -483,9 +449,7 @@ export function ReservationList() {
             {next.terms.sellerName}, {next.terms.sellerArea}
           </p>
           <PickupCode r={next} />
-          <Link className="btn sm" to={"/reservation/" + next.id}>
-            Pickup details
-          </Link>
+          <Link className="btn sm" to={"/reservation/" + next.id}>{tr("Pickup details")}</Link>
         </section>
       )}
       <Tabs
@@ -502,12 +466,12 @@ export function ReservationList() {
           <table className="tbl work-table">
             <thead>
               <tr>
-                <th>Product (agreed terms)</th>
-                <th>{seller ? "Buyer" : "Seller"}</th>
-                <th>Quantity</th>
-                <th>When</th>
+                <th>{tr("Product (agreed terms)")}</th>
+                <th>{seller ? tr("Buyer") : tr("Seller")}</th>
+                <th>{tr("Quantity")}</th>
+                <th>{tr("When")}</th>
                 <th>
-                  <span className="sr-only">Actions</span>
+                  <span className="sr-only">{tr("Actions")}</span>
                 </th>
               </tr>
             </thead>
@@ -522,32 +486,31 @@ export function ReservationList() {
                     useCategoryPhoto={false}
                     to={"/reservation/" + r.id}
                     detail={
-                      <>
-                        Ref {r.ref}
+                      <>{tr("Ref")} {r.ref}
                         {r.sample && (
                           <>
                             {" "}
-                            · <span className="tagtype sample">Sample record</span>
+                            · <span className="tagtype sample">{tr("Sample record")}</span>
                           </>
                         )}
                       </>
                     }
                   />
-                  <td data-l={seller ? "Buyer" : "Seller"}>
+                  <td data-l={seller ? tr("Buyer") : tr("Seller")}>
                     {seller ? r.buyerName : r.terms.sellerName}
                   </td>
-                  <td data-l="Quantity">
+                  <td data-l={tr("Quantity")}>
                     <div>
                       {units(r.qty)}
                       <div className="mute sm">{rm(r.qty * r.terms.price)} total</div>
                     </div>
                   </td>
-                  <td data-l="When" className="work-deadline">
+                  <td data-l={tr("When")} className="work-deadline">
                     <div className="tcell">
                       {r.status === "pending" ? (
-                        <b>Respond by {formatDeadline(r.respondBy)}</b>
+                        <b>{tr("Respond by")} {formatDeadline(r.respondBy)}</b>
                       ) : r.status === "confirmed" ? (
-                        <b>Pickup deadline: {formatDeadline(r.collectBy)}</b>
+                        <b>{tr("Pickup deadline:")} {formatDeadline(r.collectBy)}</b>
                       ) : (
                         <>
                           <Badge tone={statusTone(r)}>{status(r)}</Badge>
@@ -568,16 +531,16 @@ export function ReservationList() {
         </div>
       ) : next && tab === "confirmed" ? null : (
         <Empty
-          title={rows.length ? "Nothing in this view." : "No reservations yet"}
+          title={rows.length ? tr("Nothing in this view.") : tr("No reservations yet")}
           text={
             !seller && !rows.length
-              ? "Find sealed pantry and bakery items near you, then reserve for pickup."
+              ? tr("Find sealed pantry and bakery items near you, then reserve for pickup.")
               : undefined
           }
         >
           {!rows.length && (
-            <Link className="btn" to={seller ? "/listings" : "/market"}>
-              {seller ? "My listings" : "Find food"}
+            <Link className="btn mt-4" to={seller ? "/listings" : "/market"}>
+              {seller ? tr("My listings") : tr("Find food")}
             </Link>
           )}
         </Empty>
@@ -594,10 +557,8 @@ export function ReservationDetail() {
   const r = data.reservations.find((record) => record.id === id);
   if (!r)
     return (
-      <Empty title="Reservation not found">
-        <Link className="btn" to="/reservations">
-          Reservations
-        </Link>
+      <Empty title={tr("Reservation not found")}>
+        <Link className="btn" to="/reservations">{tr("Reservations")}</Link>
       </Empty>
     );
   const seller = r.terms.sellerId === user?.sellerId,
@@ -613,25 +574,25 @@ export function ReservationDetail() {
         listing.pickFrom !== t.window.from ||
         listing.pickTo !== t.window.to)) ||
     (store && (store.name !== t.sellerName || store.area !== t.sellerArea));
-  const heading = r.status === "pending" ? "Waiting for the seller" : status(r);
+  const heading = r.status === "pending" ? tr("Waiting for the seller") : status(r);
   const tone = statusTone(r);
   const bannerStyle = { g: "", y: " wait", r: " bad", "": " closed" }[tone];
   const description =
     r.status === "pending"
-      ? (seller ? "Respond by " : "Seller must respond by ") + formatDeadline(r.respondBy)
+      ? (seller ? tr("Respond by") : tr("Seller must respond by")) + formatDeadline(r.respondBy)
       : r.status === "confirmed"
         ? seller
           ? "Collect by " + formatDeadline(r.collectBy)
-          : "Pay in person at pickup."
+          : tr("Pay in person at pickup.")
         : r.status === "completed"
           ? r.disputed
-            ? "The buyer reported a problem."
+            ? tr("The buyer reported a problem.")
             : r.handover.method === "simulated"
-              ? "This sample handover is excluded from activity totals."
-              : "Recorded after checking the pickup code. This is a record, not independent proof that food changed hands."
+              ? tr("This sample handover is excluded from activity totals.")
+              : tr("Recorded after checking the pickup code. This is a record, not independent proof that food changed hands.")
           : r.reason
             ? reasons[r.reason] || r.reason
-            : "The units were released back to the listing.";
+            : tr("The units were released back to the listing.");
   const pickupDetails = (
     <>
       <div className="seller">
@@ -639,16 +600,16 @@ export function ReservationDetail() {
         <b>{t.sellerName}</b>
       </div>
       <dl className="deflist tight">
-        <dt>Address</dt>
-        <dd>{t.sellerArea}</dd>
-        <dt>Shop hours</dt>
+        <dt>{tr("Address")}</dt>
+        <dd>{t.sellerPin?<a className="link" href={"https://www.google.com/maps/search/?api=1&query="+t.sellerPin.join(",")} target="_blank" rel="noreferrer">{t.sellerArea}</a>:t.sellerArea}</dd>
+        <dt>{tr("Shop hours")}</dt>
         <dd>
           {formatTime(t.window.from)}–{formatTime(t.window.to)} daily
         </dd>
-        <dt>Instructions</dt>
+        <dt>{tr("Instructions")}</dt>
         <dd>{t.instr}</dd>
-        <dt>Payment</dt>
-        <dd>Pay the seller in person at pickup.</dd>
+        <dt>{tr("Payment")}</dt>
+        <dd>{tr("Pay the seller in person at pickup.")}</dd>
       </dl>
     </>
   );
@@ -657,12 +618,10 @@ export function ReservationDetail() {
       <div className="crumbs">
         <Link to={seller ? "/reservations?view=seller" : "/reservations?view=buyer"}>
           {seller
-            ? "Customer orders"
-            : data.session?.user.role === "retailer"
-              ? "My own orders"
-              : "My reservations"}
+            ? tr("Customer orders")
+            : tr("My reservations")}
         </Link>{" "}
-        › {r.ref} {r.sample && <span className="tagtype sample">Sample record</span>}
+        › {r.ref} {r.sample && <span className="tagtype sample">{tr("Sample record")}</span>}
       </div>
       <div className={"okbar" + bannerStyle}>
         <span className="c" aria-hidden="true">
@@ -673,12 +632,10 @@ export function ReservationDetail() {
           <div className="mute">{description}</div>
         </div>
       </div>
-      {!seller && user?.role === "individual" && r.status === "completed" && !r.disputed && (
+      {!seller && user && r.status === "completed" && !r.disputed && (
         <div className="row-acts collected-actions">
           {data.collectedFood ? (
-            <Link className="btn" to={"/inventory?item=" + data.collectedFood.id}>
-              View in My food
-            </Link>
+            <Link className="btn" to={"/inventory?item=" + data.collectedFood.id}>{tr("View in My food")}</Link>
           ) : (
             <Button
               act="addfrom"
@@ -691,9 +648,7 @@ export function ReservationDetail() {
                   />,
                 )
               }
-            >
-              Add to My food
-            </Button>
+            >{tr("Add to My food")}</Button>
           )}
         </div>
       )}
@@ -703,16 +658,12 @@ export function ReservationDetail() {
         </div>
       )}
       {!seller && r.status === "pending" && (
-        <div className="box mute">
-          Your pickup code and deadline appear here once the seller accepts. Check Reservations or
-          in-app notifications for an update. If the seller doesn’t respond in time, the request
-          expires.
-        </div>
+        <div className="box mute">{tr("Your pickup code and deadline appear here once the seller accepts. Check Reservations or in-app notifications for an update. If the seller doesn’t respond in time, the request expires.")}</div>
       )}
       {open(r) && (
         <div className="box deadline">
           <div>
-            <Disclosure title="How this deadline works" className="flat">
+            <Disclosure title={tr("How this deadline works")} className="flat">
               <p className="mute sm">
                 {r.status === "pending"
                   ? `Sellers have up to ${POLICY.respondH} hours to respond.`
@@ -724,7 +675,7 @@ export function ReservationDetail() {
       )}
       <div className="two">
         <div className="box">
-          <h3>Agreed terms</h3>
+          <h3>{tr("Agreed terms")}</h3>
           <div className="srow">
             <Picture src={listing?.photos[0]} />
             <div>
@@ -735,53 +686,50 @@ export function ReservationDetail() {
             </div>
           </div>
           <dl className="deflist tight">
-            <dt>Quantity</dt>
+            <dt>{tr("Quantity")}</dt>
             <dd>
               {r.qty} × {rm(t.price)}
             </dd>
-            <dt>Total</dt>
+            <dt>{tr("Total")}</dt>
             <dd>
               <b>{rm(r.qty * t.price)}</b> · pay in person
             </dd>
-            <dt>Status</dt>
+            <dt>{tr("Status")}</dt>
             <dd>
               <Badge tone={tone}>{status(r)}</Badge>
             </dd>
-            <dt>Listing cutoff at booking</dt>
+            <dt>{tr("Listing cutoff at booking")}</dt>
             <dd>{formatDeadline(storeTime(t.window.until, t.window.to))}</dd>
             {seller && (
               <>
-                <dt>Buyer</dt>
+                <dt>{tr("Buyer")}</dt>
                 <dd>{r.buyerName}</dd>
               </>
             )}
           </dl>
           {changed && (
-            <Note danger>
-              The seller has since edited the listing or pickup details. This reservation keeps the
-              agreed terms above.
-            </Note>
+            <Note danger>{tr("The seller has since edited the listing or pickup details. This reservation keeps the agreed terms above.")}</Note>
           )}
         </div>
         {open(r) && (
           <div className="box">
-            <h3>Pickup</h3>
+            <h3>{tr("Pickup")}</h3>
             {pickupDetails}
           </div>
         )}
       </div>
       {!seller && r.status === "confirmed" && (
         <div className="box safety">
-          <h3>At pickup, check the food yourself</h3>
+          <h3>{tr("At pickup, check the food yourself")}</h3>
           <ul className="tips">
-            <li>Check the seal and the printed date against this record.</li>
-            <li>Check the label for allergens and decline anything that looks different.</li>
+            <li>{tr("Check the seal and the printed date against this record.")}</li>
+            <li>{tr("Check the label for allergens and decline anything that looks different.")}</li>
           </ul>
         </div>
       )}
       <div className="reservation-record">
-        {!open(r) && <Disclosure title="Booked pickup details">{pickupDetails}</Disclosure>}
-        <Disclosure title="Reservation history">
+        {!open(r) && <Disclosure title={tr("Booked pickup details")}>{pickupDetails}</Disclosure>}
+        <Disclosure title={tr("Reservation history")}>
           <ul className="alist">
             {r.events.map((event, index) => (
               <li key={index}>

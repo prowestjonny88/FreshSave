@@ -1,3 +1,4 @@
+import { tr, language } from "../locale.ts";
 import {
   cloneElement,
   isValidElement,
@@ -27,10 +28,10 @@ import { useUI } from "./state.tsx";
 import { Select } from "./select.tsx";
 
 export const rm = (value: number) => "RM" + value.toFixed(2);
-export const dateWord = (type: DateType) => (type === "use-by" ? "Use by" : "Best before");
+export const dateWord = (type: DateType) => (type === "use-by" ? tr("Use by") : tr("Best before"));
 export const formatDate = (value: string) =>
   value
-    ? new Date(value + "T00:00:00Z").toLocaleDateString("en-MY", {
+    ? new Date(value + "T00:00:00Z").toLocaleDateString(language === "ms" ? "ms-MY" : "en-MY", {
         day: "numeric",
         month: "short",
         year: "numeric",
@@ -38,24 +39,27 @@ export const formatDate = (value: string) =>
       })
     : "–";
 export const formatTime = (value: string) =>
-  new Date(storeTime("2000-01-01", value)).toLocaleTimeString("en-MY", {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: STORE_ZONE,
-  });
+  new Date(storeTime("2000-01-01", value)).toLocaleTimeString(
+    language === "ms" ? "ms-MY" : "en-MY",
+    {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: STORE_ZONE,
+    },
+  );
 export { formatDeadline } from "../domain/time.ts";
 export const listingCutoff = (l: Listing) => storeTime(l.pickupUntil, l.pickTo);
-export const units = (n: number) => `${n} unit${n === 1 ? "" : "s"}`;
+export const units = (n: number) => `${n} unit${language === "ms" || n === 1 ? "" : "s"}`;
 export function notificationCopy({ type, text, sub }: Notification) {
-  if (type !== "expiry") return { title: text, detail: sub };
+  if (type !== "expiry") return { title: tr(text), detail: tr(sub) };
   const matched = text.match(/^(.+) expires (?:today|tomorrow|in \d+ days)$/);
-  if (!matched) return { title: text, detail: sub };
+  if (!matched) return { title: tr(text), detail: tr(sub) };
   const packedDate = sub.match(/^Date on pack · (\d{4}-\d{2}-\d{2})$/);
   return {
     title: matched[1],
     detail: packedDate
-      ? "Date on pack: " + formatDate(packedDate[1])
-      : sub.replace(/^\d+-day in-app reminder(?: \([^)]*\))? · /, ""),
+      ? tr("Date on pack") + ": " + formatDate(packedDate[1])
+      : tr(sub.replace(/^\d+-day in-app reminder(?: \([^)]*\))? · /, "")),
   };
 }
 export const initials = (name: string) =>
@@ -166,15 +170,15 @@ export function PageNavigation() {
     setParams(next);
   }
   return (
-    <div className="row-acts" aria-label="Result pages">
+    <div className="row-acts" aria-label={tr("Result pages")}>
       {offset > 0 && (
         <Button className="btn sec" onClick={() => change(Math.max(0, offset - step))}>
-          Previous page
+          {tr("Previous page")}
         </Button>
       )}
       {data.more && (
         <Button className="btn sec" onClick={() => change(offset + step)}>
-          Next page
+          {tr("Next page")}
         </Button>
       )}
     </div>
@@ -253,7 +257,7 @@ export function Menu({ children }: { children: ReactNode }) {
           ) + "px";
       }}
     >
-      <summary className="ibtn icon" aria-label="More actions">
+      <summary className="ibtn icon" aria-label={tr("More actions")}>
         ⋯
       </summary>
       <div
@@ -396,7 +400,7 @@ export function useFormErrorFocus(error: string | object | undefined) {
 }
 export function Categories({
   rescue = false,
-  placeholder = "Select a category",
+  placeholder = tr("Select a category"),
 }: {
   rescue?: boolean;
   placeholder?: string;
@@ -407,7 +411,7 @@ export function Categories({
       {CATEGORIES.filter((c) => c.id !== "all" && (!rescue || RESCUE_CATS.includes(c.id))).map(
         (c) => (
           <option value={c.id} key={c.id}>
-            {c.label}
+            {tr(c.label)}
           </option>
         ),
       )}
@@ -428,7 +432,7 @@ export function DateTypeFields({
   error?: string;
 }) {
   return (
-    <div className="seg-radio" role="radiogroup" aria-label="Date type on the pack">
+    <div className="seg-radio" role="radiogroup" aria-label={tr("Date type on the pack")}>
       {(["best-before", "use-by"] as const).map((type) => (
         <label className={value === type ? "on" : ""} key={type}>
           <input
@@ -443,7 +447,7 @@ export function DateTypeFields({
             onChange={() => onChange(type)}
           />
           <b>{dateWord(type)}</b>
-          <small>{type === "use-by" ? "A safety date" : "A quality date"}</small>
+          <small>{type === "use-by" ? tr("A safety date") : tr("A quality date")}</small>
         </label>
       ))}
       {error && (
@@ -470,7 +474,7 @@ export function Confirm({
   title,
   children,
   action,
-  pendingLabel = "Working…",
+  pendingLabel = tr("Working…"),
   submit,
   danger,
 }: {
@@ -504,7 +508,7 @@ export function Confirm({
           {busy ? pendingLabel : ""}
         </span>
         <Button className="btn sec" act="mclose" disabled={busy} onClick={close}>
-          Cancel
+          {tr("Cancel")}
         </Button>
         <Button
           act="mok"
@@ -520,7 +524,7 @@ export function Confirm({
               if (result && !result.ok) setError(result.error.message);
               else if (unlock()) close();
             } catch {
-              setError("Could not complete the action. Try again.");
+              setError(tr("Could not complete the action. Try again."));
             } finally {
               unlock();
               setBusy(false);
@@ -590,7 +594,7 @@ export function ProductCell({
           ) : (
             <b>{item.name}</b>
           )}
-          <span className="mute sm">{detail || (item.cat && catLabel(item.cat))}</span>
+          <span className="mute sm">{detail || (item.cat && tr(catLabel(item.cat)))}</span>
         </div>
       </div>
     </td>
@@ -649,7 +653,7 @@ export function Card({
         {photos[0] ? (
           <Picture src={photos[0]} alt={name} loading="lazy" />
         ) : (
-          <span className="no-seller-photo">No seller photo</span>
+          <span className="no-seller-photo">{tr("No seller photo")}</span>
         )}
         {bookingClosesSoon && (
           <span className="card-booking-soon">
@@ -657,7 +661,7 @@ export function Card({
               <circle cx="12" cy="12" r="9" />
               <path d="M12 7v5l3 2" />
             </svg>
-            <span>Booking closes within 24 hours</span>
+            <span>{tr("Booking closes within 24 hours")}</span>
           </span>
         )}
       </div>
@@ -670,8 +674,8 @@ export function Card({
         </div>
         <div className="meta">{seller?.name}</div>
         <div className="meta">
-          {distance !== undefined && <>≈{distance} km · </>}
-          {listing.units?.avail ?? listing.total} left
+          {distance !== undefined && Number.isFinite(distance) && <>≈{distance.toFixed(1)} km · </>}
+          {listing.units?.avail ?? listing.total} {tr("left")}
         </div>
         {preview && (
           <div className="card-dates">
@@ -683,7 +687,7 @@ export function Card({
             </div>
             {cutoff !== undefined && (
               <div className="card-pickup">
-                <b>Listing cutoff</b> {formatDeadline(cutoff)}
+                <b>{tr("Listing cutoff")}</b> {formatDeadline(cutoff)}
               </div>
             )}
           </div>
@@ -724,13 +728,13 @@ export function DateBadge({ expiry, type }: { expiry: string; type: DateType }) 
       >
         {days < 0
           ? pastUseBy
-            ? "Past use-by date"
-            : "Past best-before date"
+            ? tr("Past use-by date")
+            : tr("Past best-before date")
           : days === 0
-            ? "Expires today"
+            ? tr("Expires today")
             : days === 1
-              ? "Expires tomorrow"
-              : days + " days left"}
+              ? tr("Expires tomorrow")
+              : days + " " + tr("days left")}
       </Badge>
     </div>
   );

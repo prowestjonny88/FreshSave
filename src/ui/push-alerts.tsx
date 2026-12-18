@@ -1,3 +1,4 @@
+import {tr} from "../locale.ts";
 import { useEffect, useRef, useState } from "react";
 import {
   disablePush, enablePush, getPushSubscription, needsHomeScreen, pushPublicKey,
@@ -24,7 +25,7 @@ export function PushAlerts({ settings }: { settings: PushSettings }) {
       void registerPushWorker().then((registration) => {
         if (active) setWorker(registration);
       }).catch(() => {
-        if (active) setError("Couldn’t start push alerts. Reload to try again.");
+        if (active) setError(tr("Couldn’t start push alerts. Reload to try again."));
       });
     }
     const refresh = async () => {
@@ -35,7 +36,7 @@ export function PushAlerts({ settings }: { settings: PushSettings }) {
         const isEnabled = subscription ? await settings.enabled(subscription.endpoint) : false;
         if (active && !changing.current) setEnabled(isEnabled);
       } catch {
-        if (active) setError("Couldn’t check push alerts. Reload to try again.");
+        if (active) setError(tr("Couldn’t check push alerts. Reload to try again."));
       } finally {
         if (active) setChecking(false);
       }
@@ -49,16 +50,16 @@ export function PushAlerts({ settings }: { settings: PushSettings }) {
   }, [needsInstall, settings, supported]);
 
   const message = needsInstall
-    ? "Add FreshSave to your Home Screen, then open it there to turn on push alerts."
+    ? tr("Add FreshSave to your Home Screen, then open it there to turn on push alerts.")
     : !supported
-      ? "Push alerts aren’t available in this browser."
+      ? tr("Push alerts aren’t available in this browser.")
       : blocked
-        ? "Allow notifications in your browser’s site settings to receive push alerts."
+        ? tr("Allow notifications in your browser’s site settings to receive push alerts.")
         : enabled
-          ? "This device can receive alerts while FreshSave is closed."
+          ? tr("This device can receive alerts while FreshSave is closed.")
           : !pushPublicKey
-            ? "Push alerts aren’t set up in this environment."
-            : "Get reservation updates and food reminders even when FreshSave is closed.";
+            ? tr("Push alerts aren’t set up in this environment.")
+            : tr("Get reservation updates and food reminders even when FreshSave is closed.");
 
   async function change() {
     if (changing.current || (!enabled && !worker)) return;
@@ -70,7 +71,7 @@ export function PushAlerts({ settings }: { settings: PushSettings }) {
       else if (worker) await enablePush(settings, worker);
       setEnabled(!enabled);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Couldn’t change push alerts. Try again.");
+      setError(cause instanceof Error ? cause.message : tr("Couldn’t change push alerts. Try again."));
     } finally {
       changing.current = false;
       setBlocked(Notification.permission === "denied");
@@ -80,15 +81,15 @@ export function PushAlerts({ settings }: { settings: PushSettings }) {
 
   return (
     <div className="device-alerts">
-      <b>Push alerts</b>
+      <b>{tr("Push alerts")}</b>
       <div className="device-alert-status" role="status">
-        <span>{checking ? "Checking this device…" : message}</span>
+        <span>{checking ? tr("Checking this device…") : message}</span>
       </div>
       {error && <p className="formerr" role="alert">{error}</p>}
       {(enabled || (pushPublicKey && supported && !needsInstall && !blocked)) && (
         <div className="row-acts">
           <Button className="btn sec" onClick={change} disabled={checking || (!enabled && !worker)} pending={busy}>
-            {busy ? "Updating…" : enabled ? "Turn off push alerts" : "Turn on push alerts"}
+            {busy ? tr("Updating…") : enabled ? tr("Turn off push alerts") : tr("Turn on push alerts")}
           </Button>
         </div>
       )}

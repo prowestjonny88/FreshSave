@@ -17,7 +17,7 @@ on conflict (provider_id,provider) do nothing;
 
 insert into public.profiles(id,role,name,loc,onboard) values
   ('01000000-0000-4000-8000-000000000001','individual','Test Buyer','bangsar',false),
-  ('01000000-0000-4000-8000-000000000002','retailer','Test Retailer','bangsar',false),
+  ('01000000-0000-4000-8000-000000000002','individual','Test Seller','bangsar',false),
   ('01000000-0000-4000-8000-000000000003','individual','Second Test Buyer','bangsar',false)
 on conflict (id) do nothing;
 

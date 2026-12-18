@@ -79,7 +79,7 @@ function snapshotOf(l, sellers) {
     sellerId: l.seller,
     sellerName: s.name,
     sellerRole: s.role,
-    sellerArea: s.area,
+    sellerArea: s.area, sellerPin:s.pin,
     sellerHours: s.hours,
     window: { until: l.pickupUntil, from: l.pickFrom, to: l.pickTo },
     batchId: l.batchId || null,
@@ -250,6 +250,34 @@ function seedState() {
     recent: ["milk", "bread", "rice"],
   };
 }
+function unifyAccounts(state) {
+  let changed = false;
+  for (const user of state.users) {
+    if (user.role !== "retailer") continue;
+    const seller = state.sellers[user.sellerId];
+    if (seller) Object.assign(seller, { role: "individual", pickupReady: true });
+    for (const batch of state.batches) {
+      if (batch.owner !== user.id || batch.verify === "dismissed" || batch.source === "direct")
+        continue;
+      const { listable } = batchStock(batch, state.listings, state.reservations);
+      if (!listable || state.inventory.some((item) => item.id === batch.id)) continue;
+      const { id, owner, name, cat, kind, expiry, expiryType, photo, barcode, recorded, addedAt } = batch;
+      state.inventory.push({
+        id, owner, name, cat, kind, expiry, expiryType, photo, barcode, addedAt,
+        purchased: recorded,
+        qty: listable,
+        initial: listable,
+        status: "active",
+        log: [],
+      });
+      batch.transferred = (batch.transferred ?? 0) + listable;
+    }
+    user.role = "individual";
+    changed = true;
+  }
+  return changed;
+}
+
 export let S;
 export let MIGRATED = false;
 function persist() {
@@ -275,6 +303,7 @@ if (S && S.users && S.schema !== SCHEMA) {
   MIGRATED = true;
   persist();
 } else if (!S || !S.users) S = seedState();
+if (unifyAccounts(S)) persist();
 // "Keep me logged in" unchecked => the session ends when the browser tab is closed.
 try {
   if (S.sessionTemp && !sessionStorage.getItem("fs-live")) S.session = null;
@@ -288,6 +317,7 @@ export const resetAll = () => {
     sessionStorage.removeItem("fs-live");
   } catch {}
   S = seedState();
+  unifyAccounts(S);
   persist();
 };
 
@@ -322,15 +352,6 @@ export const batchHanded = (batch) => stock(batch).handed;
 export const batchRemoved = (batch) => stock(batch).removed;
 export const batchOnOffer = (batch, excluding) => stock(batch, excluding).offered;
 export const batchListable = (batch, excluding) => stock(batch, excluding).listable;
-export function batchState(b) {
-  if (b.verify === "dismissed") return "dismissed";
-  if (b.verify === "unverified") return "check";
-  return batchListings(b).some((l) =>
-    ["awaiting", "live", "reserved", "ended"].includes(lifecycle(l)),
-  )
-    ? "listed"
-    : "closed";
-}
 // Consistency checks used by the tests (and cheap enough to run in the console).
 export function checkInvariants() {
   const bad = [];
@@ -341,7 +362,7 @@ export function checkInvariants() {
     if (!(l.total >= 0) || (l.withdrawn || 0) < 0) bad.push(`${l.id}: invalid total/withdrawn`);
   });
   S.batches.forEach((b) => {
-    const used = batchHanded(b) + batchRemoved(b) + batchOnOffer(b);
+    const used = (b.transferred ?? 0) + batchHanded(b) + batchRemoved(b) + batchOnOffer(b);
     if (used > b.qty) bad.push(`${b.id}: ${used} units allocated from ${b.qty} received`);
   });
   S.inventory.forEach((i) => {
@@ -645,15 +666,8 @@ export function syncReminders() {
   const u = me();
   if (!u) return 0;
   const before = S.notifs.length;
-  const p = u.prefs || PREFS(),
-    R = u.role === "retailer";
-  const items = R
-    ? S.batches
-        .filter((b) => b.owner === u.id && b.verify === "unverified")
-        .map((b) => ({ ...b, href: `#/batch/${b.id}`, kindKey: "batch" }))
-    : S.inventory
-        .filter((i) => i.owner === u.id && i.status === "active")
-        .map((i) => ({ ...i, href: "#/inventory", kindKey: "inv" }));
+  const p = u.prefs || PREFS();
+  const items = S.inventory.filter((item) => item.owner === u.id && item.qty>0 && item.status === "active");
   items.forEach((it) => {
     const d = daysTo(it.expiry),
       t = d >= 0 ? TH.find((x) => d <= x) : null,
@@ -663,9 +677,9 @@ export function syncReminders() {
         u.id,
         "expired",
         `${it.name}: ${type === "use-by" ? "past its use-by date" : "past its best-before date"}`,
-        `${dateWord(type)} ${fmtDate(it.expiry)} · ${R ? "check and remove the batch from the shelf" : type === "use-by" ? "don't eat it – mark it as discarded" : "check carefully, then mark it as used or discarded"}`,
-        it.href,
-        `${it.kindKey}:${it.id}:expired:${it.expiry}`,
+        `${dateWord(type)} ${fmtDate(it.expiry)} · ${type === "use-by" ? "don't eat it – mark it as discarded" : "check carefully, then mark it as used or discarded"}`,
+        "#/inventory",
+        `inv:${it.id}:expired:${it.expiry}`,
       );
     else if (t && p["d" + t])
       notify(
@@ -673,17 +687,8 @@ export function syncReminders() {
         "expiry",
         `${it.name} ${d === 0 ? "expires today" : d === 1 ? "expires tomorrow" : `expires in ${d} days`}`,
         `${t}-day in-app reminder${d !== t ? ` (${d} days left when shown)` : ""} · ${dateWord(type)} ${fmtDate(it.expiry)}`,
-        it.href,
-        `${it.kindKey}:${it.id}:t${t}:${it.expiry}`,
-      );
-    if (R && d >= 0 && d <= 3 && p.stock)
-      notify(
-        u.id,
-        "stock",
-        `Check physical shelf stock: ${it.name}`,
-        `Recorded ${it.qty} units on ${fmtDate(it.recorded)} · count what is left before listing or dismissing`,
-        it.href,
-        `stock:${it.id}:${it.expiry}`,
+        "#/inventory",
+        `inv:${it.id}:t${t}:${it.expiry}`,
       );
   });
   const added = S.notifs.length - before;

@@ -14,6 +14,11 @@ export function areaOf(data: ViewData) {
 export function distanceTo(data: ViewData, seller: string) {
   const area = areaOf(data),
     store = data.stores[seller];
+  if(store?.pin){
+    const [a,b]=data.origin??area.ll,[c,d]=store.pin,r=Math.PI/180;
+    return 12742*Math.asin(Math.min(1,Math.sqrt(Math.sin((a-c)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((b-d)*r/2)**2)));
+  }
+  if(!store?.sample && store?.pickupReady)return Infinity;
   return store
     ? Math.max(0.3, Math.round(Math.hypot(area.x - store.x, area.y - store.y) * 7) / 10)
     : Infinity;
@@ -46,7 +51,6 @@ export function browse(data: ViewData, search: string, distance: number | "all",
 export function needsToday(data: ViewData) {
   const user = data.session?.user;
   if (!user) return [];
-  const retailer = user.role === "retailer";
   const sales = data.reservations.filter((r) => r.terms.sellerId === user.sellerId);
   const purchases = data.reservations.filter((r) => r.buyerId === user.id);
   const pendingSales = sales.filter((r) => r.status === "pending")
@@ -70,29 +74,24 @@ export function needsToday(data: ViewData) {
       "/reservations?view=seller&tab=confirmed",
       "hot",
     );
-  if (retailer || data.session?.store.pickupReady) {
+  if (data.session?.store.pickupReady) {
     const listings = data.listings.filter((l) => l.seller === user.sellerId);
     const ended = listings.filter((l) => listingStatus(l, data.reservations) === "ended");
     const waiting = listings.filter((l) => listingStatus(l, data.reservations) === "awaiting");
-    const counts = data.batches.filter(
-      (b) => b.verify === "unverified" && daysUntil(b.expiry, Date.now()) <= 3,
-    );
     if (ended.length)
       add(
-        retailer ? `${ended.length} listing ended with units still in the basket` : `${ended.length} listing ended with units left`,
+        `${ended.length} listing ended with units left`,
         "Review remaining units and close the listing",
         "/listings?tab=ended",
       );
     if (waiting.length)
       add(
         `${waiting.length} listing not visible yet`,
-        retailer ? "Confirm the move to the Clearance Basket" : "Confirm the food is set aside for pickup",
-        "/basket",
+        "Confirm the food is set aside for pickup",
+        "/listings?tab=awaiting",
       );
-    if (counts.length)
-      add(`${counts.length} batches need a shelf count`, counts[0].name, "/batches");
   }
-  if (!retailer) {
+  {
     const next = purchases.filter((r) => r.status === "confirmed").sort((a, b) => a.collectBy - b.collectBy)[0];
     const pending = purchases.filter((r) => r.status === "pending");
     if (next && next.status === "confirmed")
