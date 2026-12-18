@@ -134,12 +134,12 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
           <ul>
             <li>
               <span>
-                <b>{tr("Track")}</b> – expiry dates and in-app reminders for food you own
+                <b>{tr("Track")}</b> – {tr("expiry dates and in-app reminders for food you own")}
               </span>
             </li>
             <li>
               <span>
-                <b>{tr("Rescue")}</b> – reserve sealed surplus and pay the seller at pickup
+                <b>{tr("Rescue")}</b> – {tr("reserve sealed surplus and pay the seller at pickup")}
               </span>
             </li>
           </ul>

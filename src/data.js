@@ -29,12 +29,12 @@ export const LOCATIONS = [
 // Seller pickup locations are fixed at registration (x/y on the demo map grid).
 // ALL seed sellers are fictional. `sample` = no account behind them; `demo` = backed by a demo login.
 export const SEED_SELLERS = {
-  jaya: { id: 'jaya', sample: true, name: 'Telawi Fresh Mart', role: 'retailer', kind: 'Supermarket', area: 'Lot G-12, Jalan Telawi 3, Bangsar', x: 0.4, y: 0.3, hue: '#4f6f55', hours: 'Daily 9am – 9pm' },
-  village: { id: 'village', sample: true, name: 'Kiara Pantry Mart', role: 'retailer', kind: 'Supermarket', area: 'Ground floor, Jalan Kiara 3, Mont Kiara', x: -1.2, y: -6.2, hue: '#8a6d1f', hours: 'Daily 9am – 9pm' },
+  jaya: { id: 'jaya', sample: true, pin: [3.132,101.674], name: 'Telawi Fresh Mart', role: 'retailer', kind: 'Supermarket', area: 'Lot G-12, Jalan Telawi 3, Bangsar', x: 0.4, y: 0.3, hue: '#4f6f55', hours: 'Daily 9am – 9pm' },
+  village: { id: 'village', sample: true, pin: [3.171,101.652], name: 'Kiara Pantry Mart', role: 'retailer', kind: 'Supermarket', area: 'Ground floor, Jalan Kiara 3, Mont Kiara', x: -1.2, y: -6.2, hue: '#8a6d1f', hours: 'Daily 9am – 9pm' },
   pakdin: { id: 'pakdin', demo: true, name: 'Kedai Runcit Pak Din', role: 'retailer', kind: 'Grocery store', area: 'No. 12, Jalan Kerinchi, Bangsar South, 59200 Kuala Lumpur', x: 0.8, y: 1.8, since: 2024, hue: '#5c6650', hours: 'Daily 10am – 9pm' },
-  aminah: { id: 'aminah', sample: true, name: 'Roti Mama Aminah', role: 'retailer', kind: 'Bakery', area: '24, Jalan SS2/24, Petaling Jaya', x: -5.8, y: 2.4, hue: '#8b5e2b', hours: 'Tue – Sun 2pm – 6pm' },
-  econ: { id: 'econ', sample: true, name: 'Cheras Jimat Mart', role: 'retailer', kind: 'Supermarket', area: 'Jalan Cheras, Taman Segar, Cheras', x: 7.5, y: 4.2, hue: '#3f6f6a', hours: 'Daily 8am – 9pm' },
-  segar: { id: 'segar', sample: true, name: 'Segar Mart Subang', role: 'retailer', kind: 'Mini market', area: 'Jalan SS15/4, Subang Jaya', x: -13, y: 6.5, hue: '#4f6f55', hours: 'Daily 8am – 10pm' },
+  aminah: { id: 'aminah', sample: true, pin: [3.119,101.623], name: 'Roti Mama Aminah', role: 'retailer', kind: 'Bakery', area: '24, Jalan SS2/24, Petaling Jaya', x: -5.8, y: 2.4, hue: '#8b5e2b', hours: 'Tue – Sun 2pm – 6pm' },
+  econ: { id: 'econ', sample: true, pin: [3.104,101.727], name: 'Cheras Jimat Mart', role: 'retailer', kind: 'Supermarket', area: 'Jalan Cheras, Taman Segar, Cheras', x: 7.5, y: 4.2, hue: '#3f6f6a', hours: 'Daily 8am – 9pm' },
+  segar: { id: 'segar', sample: true, pin: [3.048,101.58], name: 'Segar Mart Subang', role: 'retailer', kind: 'Mini market', area: 'Jalan SS15/4, Subang Jaya', x: -13, y: 6.5, hue: '#4f6f55', hours: 'Daily 8am – 10pm' },
   aisyah: { id: 'aisyah', demo: true, name: 'Aisyah Rahman', role: 'individual', kind: 'Individual', area: 'Bangsar (not shown to others)', x: -0.6, y: -0.8, hue: '#4f6f55', hours: 'n/a' },
 }
 

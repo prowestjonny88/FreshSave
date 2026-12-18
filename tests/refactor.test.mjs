@@ -60,3 +60,39 @@ test('expired stock is withdrawn and eliminated from batch offer capacity', asyn
   assert.equal((await service.run('closeListing', { id: listing.id })).ok, true)
   assert.equal(listing.removedQty, 5)
 })
+
+test('linked stock returns exactly once after withdrawing a live listing', async () => {
+  core.resetAll()
+  core.S.session = 'u2'
+  const service = createDemoServices()
+  const product = {
+    name: 'Sealed test oats', cat: 'pantry', expiry: core.getB('b7').expiry, expiryType: 'best-before',
+  }
+  core.S.inventory.push({
+    ...product, owner: 'u2', id: 'test-oats', qty: 3, initial: 3, log: [], status: 'active',
+  })
+  const qty = async () => (await service.read({page: 'inventory'})).inventory.find(i => i.id === 'test-oats').qty
+  const result = await service.run('offerBatch', {
+    ...product, sourceId: 'test-oats', publishNow: true, qty: 2, orig: 8, price: 4, pack: 'sealed', c1: true, c2: true,
+    desc: 'Sealed test pack for pickup.', instr: 'Collect at the counter.',
+    pickupUntil: product.expiry, pickFrom: '10:00', pickTo: '21:00', photos: ['data:image/jpeg;base64,/9j/2Q=='],
+  })
+  assert.ok(result.ok, result.error?.message)
+  assert.equal(await qty(), 1)
+  const listing = core.S.listings.find(l => l.sourceId === 'test-oats')
+  assert.equal(listing.status, 'active')
+  for (let i = 0; i < 2; i++) {
+    assert.ok((await service.run('closeListing', {id: listing.id, cancelOpen: true})).ok)
+    assert.equal(await qty(), 3)
+  }
+})
+
+test('language preference persists across demo service reloads', async () => {
+  core.resetAll()
+  core.S.session = 'u2'
+  for (const language of ['ms', 'en']) {
+    assert.ok((await createDemoServices().run('preferences', {language})).ok)
+    assert.equal(JSON.parse(localStorage.getItem('freshsave-app-v2')).users.find(u => u.id === 'u2').prefs.language, language)
+    assert.equal((await createDemoServices().read({page: 'profile'})).session.user.prefs.language, language)
+  }
+})

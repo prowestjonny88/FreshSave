@@ -466,7 +466,7 @@ export function Barcode() {
     <>
       <div className="crumbs">
         <Link to={listing ? "/sell" : "/scan"}>{listing ? tr("Sell food") : tr("Add food")}</Link> ›
-        Barcode lookup
+        {tr("Barcode lookup")}
       </div>
       <Heading title={tr("Barcode lookup")} />
       <div
@@ -535,14 +535,14 @@ export function Barcode() {
           </Field>
           {listing ? (
             <Link className="btn sec mt-3" to="/sell?entry=manual">
-              {tr("Enter by hand")}
+              {tr(fieldError ? "Add food" : "Enter by hand")}
             </Link>
           ) : (
             <Button
               className="btn sec mt-3"
               onClick={() => navigate("/scan/result", { state: {} })}
             >
-              {tr("Enter by hand")}
+              {tr(fieldError ? "Add food" : "Enter by hand")}
             </Button>
           )}
           {mode === "demo" && (
@@ -972,7 +972,7 @@ export function Inventory() {
                       }
                     }}
                     tabIndex={item.status === "active" ? 0 : undefined}
-                    aria-label={item.status === "active" ? "Edit " + item.name : undefined}
+                    aria-label={item.status === "active" ? tr("Edit") + " " + item.name : undefined}
                     className={
                       params.get("new") === item.id || selected === item.id ? "hl" : undefined
                     }
@@ -984,7 +984,7 @@ export function Inventory() {
                         <td data-l={tr("Left")}>
                           <b>{item.qty}</b>
                           {item.initial > item.qty && (
-                            <span className="mute sm"> of {item.initial}</span>
+                            <span className="mute sm"> {tr("of")} {item.initial}</span>
                           )}
                         </td>
                         <td data-l={tr("Date on pack")}>
@@ -1018,7 +1018,7 @@ export function Inventory() {
                               act="invdone"
                               data-id={item.id}
                               data-s="discarded"
-                              aria-label={`Discard ${item.name}`}
+                              aria-label={`${tr("Discard")} ${item.name}`}
                               title={tr("Discard")}
                               onClick={() => useFood(item, "discarded")}
                             >

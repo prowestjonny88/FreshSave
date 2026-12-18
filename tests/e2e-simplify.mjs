@@ -34,7 +34,7 @@ ok(!(await b.has('.fold, .dash-hello .kicker')), 'buyer Today removes the activi
 await b.hash('#/inventory?st=d7')
 eq(await vis(b, '.tabs .tab'), 4, 'My food has four tabs')
 eq(await b.eval(`return [...document.querySelectorAll('tbody tr:first-child .acts-cell > button')].map(b => b.dataset.s || b.dataset.act)`), ['consumed','discarded'], 'Used and Discard remain direct')
-ok(!(await b.has('tbody details.more, [data-act=invdel]')) && await vis(b, '#main a[href="#/scan"]') === 1, 'the menu, Delete and duplicate Add food control are gone')
+ok(!(await b.has('tbody details.more, [data-act=invdel]')) && await vis(b, 'a[href="#/scan"]') === 1, 'the menu, Delete and duplicate Add food control are gone')
 const filterWidth = () => b.eval(`return document.querySelector('.tbar summary').getBoundingClientRect().width`)
 const closedWidth = await filterWidth()
 await b.click('.tbar summary')

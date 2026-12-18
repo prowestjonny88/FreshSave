@@ -164,7 +164,7 @@ function Header() {
             {items(false)}
           </nav>
           <div className="top-acts">
-            {["/dashboard", "/inventory"].includes(location.pathname) && (
+            {location.pathname === "/dashboard" && (
               <Link className="btn sec sell-btn" id="cta" aria-label={tr("Add food")} to="/scan">
                 <Glyph name="camera" />
                 <span>{tr("Add food")}</span>
@@ -187,7 +187,7 @@ function Header() {
               <Button
                 className="hbtn"
                 act="npop"
-                aria-label={unread ? `Notifications, ${unread} unread` : tr("Notifications")}
+                aria-label={unread ? `${tr("Notifications")}, ${unread} ${tr("unread")}` : tr("Notifications")}
                 aria-expanded={pop === "notifications"}
                 onClick={() => setPop(pop === "notifications" ? null : "notifications")}
               >

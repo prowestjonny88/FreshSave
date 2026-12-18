@@ -1,7 +1,7 @@
 import { daysUntil, formatDeadline, sellerResponseDeadline } from "./time.ts";
 import { listingStatus } from "./model.ts";
 import type { ViewData } from "../services/contracts.ts";
-import { LOCATIONS } from "../data.js";
+import { LOCATIONS, SEED_SELLERS } from "../data.js";
 
 export { listingStatus };
 
@@ -14,14 +14,13 @@ export function areaOf(data: ViewData) {
 export function distanceTo(data: ViewData, seller: string) {
   const area = areaOf(data),
     store = data.stores[seller];
-  if(store?.pin){
-    const [a,b]=data.origin??area.ll,[c,d]=store.pin,r=Math.PI/180;
+  // Older demo saves predate sample pickup pins. Never estimate a real seller's position.
+  const pin = store?.pin ?? (store?.sample ? (SEED_SELLERS as Record<string, {pin?:number[]}>)[seller]?.pin : undefined);
+  if(pin){
+    const [a,b]=data.origin??area.ll,[c,d]=pin,r=Math.PI/180;
     return 12742*Math.asin(Math.min(1,Math.sqrt(Math.sin((a-c)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((b-d)*r/2)**2)));
   }
-  if(!store?.sample && store?.pickupReady)return Infinity;
-  return store
-    ? Math.max(0.3, Math.round(Math.hypot(area.x - store.x, area.y - store.y) * 7) / 10)
-    : Infinity;
+  return Infinity;
 }
 
 export function browse(data: ViewData, search: string, distance: number | "all", now = Date.now()) {

@@ -50,7 +50,8 @@ export default function PickupMap({
   useEffect(() => {
     const m = map.current;
     if (!m || !point) return;
-    m.setView(point, Math.max(m.getZoom(), 16));
+    // A quick confirmation can unmount the map before an animated zoom finishes.
+    m.setView(point, Math.max(m.getZoom(), 16), { animate: false });
     const pin = L.marker(point, {
       draggable: true,
       icon: L.divIcon({ className: "pickup-marker", iconSize: [24, 24], iconAnchor: [12, 24] }),

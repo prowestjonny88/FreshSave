@@ -128,14 +128,7 @@ function ListingAction({
 
 function ListingTable({ listings }: { listings: Listing[] }) {
   const { data } = useUI();
-  if (!listings.length)
-    return (
-      <Empty title={tr("No listings here.")}>
-        <Link className="btn sec" to="/sell">
-          {tr("Sell food")}
-        </Link>
-      </Empty>
-    );
+  if (!listings.length) return <Empty title={tr("No listings here.")} />;
   return (
     <div className="tblwrap">
       <table className="tbl work-table">
@@ -167,7 +160,7 @@ function ListingTable({ listings }: { listings: Listing[] }) {
                 />
                 <td data-l={tr("Units")} className="ucell">
                   {state === "awaiting" ? (
-                    `${units(ledger.avail)} to set aside`
+                    `${units(ledger.avail)} ${tr("to set aside")}`
                   ) : (
                     <UnitBar ledger={ledger} />
                   )}
@@ -188,7 +181,7 @@ function ListingTable({ listings }: { listings: Listing[] }) {
                       {statusLabel[state]}
                     </Badge>
                     <span className="dl">
-                      {dateWord(l.expiryType)} {formatDate(l.expiry)} · collect by{" "}
+                      {dateWord(l.expiryType)} {formatDate(l.expiry)} · {tr("collect by")}{" "}
                       {formatDeadline(listingCutoff(l))}
                     </span>
                   </div>
@@ -549,7 +542,7 @@ function ListingEditor({
   }
   function validate(part: number) {
     const fail = (message: string, field?: string) => {
-      setError({ message, field });
+      setError({ message: tr(message), field });
       return false;
     };
     if (part === 0) {
@@ -697,10 +690,10 @@ function ListingEditor({
       <div className="upl">
         {draft.photos.map((src, i) => (
           <div className="slot" key={i}>
-            <Picture src={src} alt={`Product photo ${i + 1}`} />
+            <Picture src={src} alt={`${tr("Product photo")} ${i + 1}`} />
             <Button
               className="x"
-              aria-label={`Remove photo ${i + 1}`}
+              aria-label={`${tr("Remove photo")} ${i + 1}`}
               onClick={() =>
                 set(
                   "photos",
@@ -904,7 +897,7 @@ function ListingEditor({
                 "number",
                 existing
                   ? Number.isFinite(cap)
-                    ? `Minimum ${minimum}, maximum ${cap}.`
+                    ? `Minimum ${minimum}, ${tr("maximum")} ${cap}.`
                     : `Minimum ${minimum}.`
                   : tr("Count the units you can set aside."),
               )}
@@ -963,7 +956,7 @@ function ListingEditor({
                 <Card listing={preview} seller={store} preview />
                 <div className="revlist">
                   <p>
-                    {units(+draft.qty)} · {rm(+draft.price)} each
+                    {units(+draft.qty)} · {rm(+draft.price)} {tr("each")}
                   </p>
                   <p>
                     {type && dateWord(type)} {formatDate(expiry)}

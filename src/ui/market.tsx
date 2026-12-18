@@ -476,7 +476,7 @@ export function Market() {
           </div>
           <div className="fgrp filter-actions">
             <Button className="btn block" onClick={() => filterDrawer.current?.close()}>
-              {tr("Show")} {results.length} {results.length === 1 ? "result" : "results"}
+              {tr("Show")} {results.length} {tr(results.length === 1 ? "result" : "results")}
             </Button>
           </div>
         </dialog>
@@ -529,7 +529,7 @@ export function Item() {
     .filter((item) => item.cat === listing.cat && item.seller !== listing.seller)
     .slice(0, 4);
   const sections = [
-    [seller ? "More from " + seller.name : tr("More from this seller"), moreFromSeller],
+    [seller ? tr("More from") + " " + seller.name : tr("More from this seller"), moreFromSeller],
     [tr("Similar nearby"), similar],
   ] as const;
   const myRequests = data.reservations.filter(
@@ -579,7 +579,7 @@ export function Item() {
       >
         <dl className="deflist tight">
           <dt>{tr("Total")}</dt>
-          <dd>{rm(listing.price * count)} · pay at pickup</dd>
+          <dd>{rm(listing.price * count)} · {tr("pay at pickup")}</dd>
           <dt>{tr("Quantity")}</dt>
           <dd>{count}</dd>
           <dt>{tr("Listing cutoff")}</dt>
@@ -616,6 +616,67 @@ export function Item() {
             <b>{rm(listing.price)}</b> <s>{rm(listing.orig)}</s>
           </div>
         </header>
+        <div className="product-gallery">
+          {imgs.length === 0 ? (
+            <div className="no-seller-photo">{tr("No seller photo")}</div>
+          ) : (
+            <div
+              role="group"
+              aria-label={tr("Product photos")}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                  event.preventDefault();
+                  setGallery(
+                    (value) =>
+                      (value + imgs.length + (event.key === "ArrowRight" ? 1 : -1)) % imgs.length,
+                  );
+                }
+              }}
+            >
+              <div className="gal-main">
+                <Picture src={imgs[gallery % imgs.length]} alt={listing.name} />
+                {imgs.length > 1 && (
+                  <>
+                    <Button
+                      className="gal-nav l"
+                      aria-label={tr("Previous image")}
+                      onClick={() => setGallery((gallery + imgs.length - 1) % imgs.length)}
+                    >
+                      ‹
+                    </Button>
+                    <Button
+                      className="gal-nav r"
+                      aria-label={tr("Next image")}
+                      onClick={() => setGallery((gallery + 1) % imgs.length)}
+                    >
+                      ›
+                    </Button>
+                  </>
+                )}
+                {imgs.length > 1 && (
+                  <span className="gal-count">
+                    {(gallery % imgs.length) + 1} / {imgs.length}
+                  </span>
+                )}
+              </div>
+              {imgs.length > 1 && (
+                <div className="thumbs">
+                  {imgs.map((src, index) => (
+                    <Button
+                      className={index === gallery ? "on" : ""}
+                      aria-label={"Image " + (index + 1)}
+                      aria-pressed={index === gallery}
+                      key={index}
+                      onClick={() => setGallery(index)}
+                    >
+                      <Picture src={src} />
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
         <section className="box product-description">
           <h2>{tr("Description")}</h2>
           <p>{listing.desc}</p>
@@ -635,7 +696,7 @@ export function Item() {
             <dd>
               <b>{formatDeadline(listingCutoff(listing))}</b>
               <br />
-              {formatTime(listing.pickFrom)}–{formatTime(listing.pickTo)} daily
+              {formatTime(listing.pickFrom)}–{formatTime(listing.pickTo)} {tr("daily")}
             </dd>
             {seller && (
               <>
@@ -722,67 +783,6 @@ export function Item() {
             </>
           )}
         </section>
-        <div className="product-gallery">
-          {imgs.length === 0 ? (
-            <div className="no-seller-photo">{tr("No seller photo")}</div>
-          ) : (
-            <div
-              role="group"
-              aria-label={tr("Product photos")}
-              onKeyDown={(event) => {
-                if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-                  event.preventDefault();
-                  setGallery(
-                    (value) =>
-                      (value + imgs.length + (event.key === "ArrowRight" ? 1 : -1)) % imgs.length,
-                  );
-                }
-              }}
-            >
-              <div className="gal-main">
-                <Picture src={imgs[gallery % imgs.length]} alt={listing.name} />
-                {imgs.length > 1 && (
-                  <>
-                    <Button
-                      className="gal-nav l"
-                      aria-label={tr("Previous image")}
-                      onClick={() => setGallery((gallery + imgs.length - 1) % imgs.length)}
-                    >
-                      ‹
-                    </Button>
-                    <Button
-                      className="gal-nav r"
-                      aria-label={tr("Next image")}
-                      onClick={() => setGallery((gallery + 1) % imgs.length)}
-                    >
-                      ›
-                    </Button>
-                  </>
-                )}
-                {imgs.length > 1 && (
-                  <span className="gal-count">
-                    {(gallery % imgs.length) + 1} / {imgs.length}
-                  </span>
-                )}
-              </div>
-              {imgs.length > 1 && (
-                <div className="thumbs">
-                  {imgs.map((src, index) => (
-                    <Button
-                      className={index === gallery ? "on" : ""}
-                      aria-label={"Image " + (index + 1)}
-                      aria-pressed={index === gallery}
-                      key={index}
-                      onClick={() => setGallery(index)}
-                    >
-                      <Picture src={src} />
-                    </Button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
         <div className="product-support">
           {seller && (
             <div className="box">
@@ -876,11 +876,11 @@ export function Seller() {
           <div>
             <b>{store.name}</b>
             <br />
-            {store.hours}
+            {tr(store.hours)}
             <p className="mute">
               {store.sample ? tr("Fictional sample seller") : tr("Unverified retailer")}
               {Number.isFinite(distanceTo(data, store.id)) && (
-                <> · ≈{distanceTo(data, store.id).toFixed(1)} km away</>
+                <> · ≈{distanceTo(data, store.id).toFixed(1)} {tr("km away")}</>
               )}
             </p>
           </div>

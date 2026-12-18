@@ -59,9 +59,10 @@
   .inv tr[tabindex]{cursor:pointer}
   .inv tr[tabindex]:hover{background:var(--bg2)}
   .sell-stock{color:var(--coral-d);background:#fcebe6;border-color:#f3ccc2}
-  #main:is([data-page=inventory],[data-page=listings]) .tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+  #main:is([data-page=inventory],[data-page=listings]) .tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
   #main:is([data-page=inventory],[data-page=listings]) .tab{flex:none;white-space:nowrap;padding:10px 12px}
-  #main[data-page=listings] .act-c .acts-cell{justify-content:flex-end}
+  #main[data-page=listings] .act-c{vertical-align:bottom;justify-content:flex-end}
+  #main[data-page=listings] .act-c .acts-cell{width:100%;justify-content:flex-end}
   @media(max-width: 800px){
     .product-detail{grid-template-columns:minmax(0,1fr);grid-template-areas:'heading' 'gallery' 'description' 'pickup' 'support';grid-template-rows:auto}
     .hdr-search .locgrp{display:flex;width:100%}

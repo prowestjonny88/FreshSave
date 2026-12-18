@@ -5,7 +5,7 @@ import { join } from 'node:path'
 const shots = mkdtempSync(join(tmpdir(), 'freshsave-shots-'))
 const PAGES = {
   individual: ['#/market', '#/dashboard', '#/inventory', '#/inventory?st=history', '#/scan', '#/barcode', '#/reservations?tab=confirmed', '#/reservations?tab=completed', '#/reservation/r6', '#/reservation/r5', '#/item/l1', '#/seller/jaya', '#/notifications', '#/impact', '#/profile', '#/about', '#/market?x'],
-  retailer: ['#/dashboard', '#/batches', '#/batch/b6', '#/batch/b7', '#/batch/b7/list', '#/listings', '#/listings?tab=awaiting', '#/sell', '#/basket', '#/basket/l6', '#/reservations', '#/reservations?view=buyer', '#/reservation/r2', '#/reservation/r3', '#/scan', '#/barcode', '#/notifications', '#/impact', '#/profile', '#/about', '#/item/l6'],
+  retailer: ['#/dashboard', '#/batches', '#/batch/b6', '#/batch/b7', '#/batch/b7/list', '#/listings', '#/listings?tab=done', '#/listings?tab=awaiting', '#/sell', '#/basket', '#/basket/l6', '#/reservations', '#/reservations?view=buyer', '#/reservation/r2', '#/reservation/r3', '#/scan', '#/barcode', '#/notifications', '#/impact', '#/profile', '#/about', '#/item/l6'],
 }
 const a11y = `
 const out = []
@@ -31,17 +31,38 @@ for (const role of ['individual', 'retailer']) {
     const bad = []
     for (const p of PAGES[role]) {
       await b.hash(p); await b.sleep(150)
+      const defects = await b.eval(`
+        const page = document.querySelector('#main')?.dataset.page
+        const problems = []
+        if (!!document.querySelector('#cta') !== (page === 'dashboard')) problems.push('unexpected header shortcut')
+        for (const target of page === 'inventory' ? ['scan', 'sell'] : page === 'listings' ? ['sell'] : []) {
+          const links = [...document.querySelectorAll('a[href="#/' + target + '"]')].filter(el => el.getClientRects().length)
+          if (links.length !== 1) problems.push(target + ' links: ' + links.length)
+        }
+        for (const strip of document.querySelectorAll('.tabs, .cats, .mnav')) {
+          if (strip.clientHeight && strip.scrollHeight > strip.clientHeight + 1)
+            problems.push(strip.className + ' has vertical overflow')
+        }
+        return problems
+      `)
+      defects.forEach(issue => bad.push(p + ' ' + issue))
       const o = await b.overflow(); if (o > 1) bad.push(`${p} overflows by ${o}px`)
       if (w === 1440) { const f = await b.eval(a11y); f.forEach((x) => issues.push(`${role} ${p}: ${x}`)) }
       if ([390, 768].includes(w) && ['#/market', '#/dashboard', '#/inventory', '#/listings', '#/reservations?tab=confirmed', '#/reservations', '#/batches', '#/item/l1', '#/reservation/r6', '#/batch/b7/list', '#/basket', '#/sell'].includes(p)) await b.shot(join(shots, `${role}_${w}_${p.replace(/[^a-z0-9]+/gi, '_')}.png`))
     }
     const nav = await b.eval(`const n=document.querySelector('#bnav'); return getComputedStyle(n).display`)
-    ok(bad.length === 0, `${role} @${w}px: no horizontal overflow on ${PAGES[role].length} pages` + (bad.length ? ' – ' + bad.join('; ') : ''))
+    ok(bad.length === 0, `${role} @${w}px: no page overflow, vertical tab overflow or duplicate shortcuts on ${PAGES[role].length} pages` + (bad.length ? ' – ' + bad.join('; ') : ''))
     eq(nav, w <= 1024 ? 'flex' : 'none', `${role} @${w}px: bottom nav ${w <= 1024 ? 'shown' : 'hidden'}`)
     if (w === 320) {
       ok(await b.eval(`const rect = document.querySelector('button[aria-label="Account menu"]').getBoundingClientRect(); return innerWidth === 320 && rect.right <= 320 && rect.left >= 0`), `${role} @320px: account menu is wholly inside the viewport`)
       if (role === 'retailer') {
         await b.hash('#/sell?entry=manual')
+        if (await b.has('#seller-pickup')) {
+          for(let i=0;i<40 && !(await b.has('.leaflet-container'));i++) await b.sleep(100)
+          await b.click('#seller-pickup .leaflet-container + button')
+          await b.eval("document.querySelector('#seller-pickup').requestSubmit()")
+          await b.sleep(400)
+        }
         await b.attachTestPhoto('#wz-photos')
         ok(await b.eval(`
           const control = document.querySelector('.upl .slot button');

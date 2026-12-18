@@ -165,8 +165,7 @@ export function Dashboard() {
           onClick={() => run("hideOnboarding", undefined)}
         >{tr("Hide")}</Button>
       </div>
-      <p className="mute">{tr("Track expiry dates and rescue sealed surplus.")} {steps.filter(([, , done]) => done).length}/3
-        steps done.
+      <p className="mute">{tr("Track expiry dates and rescue sealed surplus.")} {steps.filter(([, , done]) => done).length}/3 {tr("steps done.")}
       </p>
       <ol className="ob">
         {steps.map(([label, to, done]) => (
@@ -207,7 +206,7 @@ export function Dashboard() {
             {queue(actions.slice(0, 3))}
             {actions.length > 3 && (
               <details className="acts-more">
-                <summary>{tr("Show")} {actions.length - 3} more</summary>
+                <summary>{tr("Show")} {actions.length - 3} {tr("more")}</summary>
                 {queue(actions.slice(3))}
               </details>
             )}
@@ -297,7 +296,7 @@ export function Notifications() {
     <>
       <Heading
         title={tr("Notifications")}
-        sub={unread + " unread"}
+        sub={unread + " " + tr("unread")}
         action={
           (read > 0 || unread > 0) && (
             <>
@@ -441,9 +440,9 @@ export function Activity() {
   const distribution = [
     [tr("Past date"), -Infinity, -1],
     [tr("Today – tomorrow"), 0, 1],
-    ["2 – 3 days", 2, 3],
-    ["4 – 7 days", 4, 7],
-    ["8+ days", 8, Infinity],
+    [tr("2 – 3 days"), 2, 3],
+    [tr("4 – 7 days"), 4, 7],
+    [tr("8+ days"), 8, Infinity],
   ] as const;
   return (
     <>
@@ -493,7 +492,7 @@ export function Activity() {
             <ul className="hbars">
               {categories.map((category) => (
                 <li key={category.id}>
-                  <span>{category.label}</span>
+                  <span>{tr(category.label)}</span>
                   <div>
                     <i
                       className="g2"
@@ -519,7 +518,7 @@ export function Activity() {
                 <div
                   className="cc"
                   key={week.end}
-                  aria-label={`${week.label}: ${week.count} handovers`}
+                  aria-label={`${week.label}: ${week.count} ${tr("handovers")}`}
                 >
                   <span className="cv">{week.count || ""}</span>
                   <i style={{ height: (100 * week.count) / most + "%" }} />
@@ -533,12 +532,13 @@ export function Activity() {
         </section>
       </div>
       <p className="hintline">{tr("Sample records, simulated handovers and disputed records are excluded.")} <b>{tr("Not measured:")}</b>{" "}
-        waste avoided, CO₂, money saved or outcomes FreshSave cannot observe.
+        {tr("waste avoided, CO₂, money saved or outcomes FreshSave cannot observe.")}
       </p>
       <Disclosure title={tr("How handovers are counted")} className="flat">
         <p>
-          {simulated} simulated handover{simulated === 1 ? "" : "s"} and {disputed} disputed record
-          {disputed === 1 ? "" : "s"} excluded.
+          {language === "ms"
+            ? `${simulated} serahan simulasi dan ${disputed} rekod yang dipertikaikan dikecualikan.`
+            : `${simulated} simulated handover${simulated === 1 ? "" : "s"} and ${disputed} disputed record${disputed === 1 ? "" : "s"} excluded.`}
         </p>
       </Disclosure>
     </>
@@ -841,7 +841,7 @@ export function About() {
             <h3>{tr("Accepted")}</h3>
             <ul className="tips">
               {ELIGIBILITY.filter((item) => item.ok).map((item) => (
-                <li key={item.id}>{item.label}</li>
+                <li key={item.id}>{tr(item.label)}</li>
               ))}
             </ul>
           </div>
@@ -849,7 +849,7 @@ export function About() {
             <h3>{tr("Not accepted")}</h3>
             <ul className="tips">
               {ELIGIBILITY.filter((item) => !item.ok).map((item) => (
-                <li key={item.id}>{item.label}</li>
+                <li key={item.id}>{tr(item.label)}</li>
               ))}
             </ul>
           </div>

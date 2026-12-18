@@ -138,7 +138,7 @@ function Handover({ r }: { r: Reservation }) {
           }
         }}
       >
-        <p>{tr("Ask")} {r.buyerName} for the 4-digit pickup code shown in their reservation.</p>
+        <p>{tr("Ask")} {r.buyerName} {tr("for the 4-digit pickup code shown in their reservation.")}</p>
         {mode === "demo" && r.sample && r.pin && (
           <Note danger>{tr("Sample buyer’s pickup code:")} <b>{r.pin}</b>
           </Note>
@@ -166,7 +166,7 @@ function Handover({ r }: { r: Reservation }) {
             aria-invalid={(!!checkError && !item) || undefined}
             aria-describedby={checkError && !item ? "ho-checks-error" : undefined}
             onChange={(event) => setItem(event.target.checked)}
-          >{tr("I handed over")} {r.qty} × {r.terms.name}, sealed, with the printed date unchanged
+          >{tr("I handed over")} {r.qty} × {r.terms.name}{tr(", sealed, with the printed date unchanged")}
           </Check>
           <Check
             id="ho-pay"
@@ -174,7 +174,7 @@ function Handover({ r }: { r: Reservation }) {
             aria-invalid={(!!checkError && !paid) || undefined}
             aria-describedby={checkError && !paid ? "ho-checks-error" : undefined}
             onChange={(event) => setPaid(event.target.checked)}
-          >{tr("I received")} {rm(r.terms.price * r.qty)} in person
+          >{tr("I received")} {rm(r.terms.price * r.qty)} {tr("in person")}
           </Check>
           {checkError && (
             <p id="ho-checks-error" className="formerr" role="alert">
@@ -204,7 +204,7 @@ function Cancellation({ r, seller }: { r: Reservation; seller: boolean }) {
       danger
       submit={() => run("cancelReservation", { id: r.id, reason: seller ? reason : undefined })}
     >
-      <p>{units(r.qty)} will be released back to the listing.</p>
+      <p>{units(r.qty)} {tr("will be released back to the listing.")}</p>
       {seller && (
         <Field label={tr("Reason (shown to the buyer)")} id="cx-reason">
           <Select id="cx-reason" value={reason} onChange={(event) => setReason(event.target.value)}>
@@ -258,7 +258,7 @@ function ReservationActions({
                   danger
                   submit={() => run("declineReservation", { id: r.id })}
                 >
-                  <p>{units(r.qty)} return to the listing.</p>
+                  <p>{units(r.qty)} {tr("return to the listing.")}</p>
                 </Confirm>,
               )
             }
@@ -276,11 +276,11 @@ function ReservationActions({
                   submit={() => run("acceptReservation", { id: r.id })}
                 >
                   <p>
-                    {r.buyerName} will collect {r.qty} × {terms.name} and pay{" "}
-                    {rm(r.qty * terms.price)} in person.
+                    {r.buyerName} {tr("will collect")} {r.qty} × {terms.name} {tr("and pay")}{" "}
+                    {rm(r.qty * terms.price)} {tr("in person.")}
                   </p>
                   <ul className="plainlist">
-                    <li>{tr("Set aside")} {units(r.qty)} for {r.buyerName}.
+                    <li>{tr("Set aside")} {units(r.qty)} {tr("for")} {r.buyerName}.
                     </li>
                     <li>{tr("At pickup, ask the buyer for their 4-digit pickup code.")}</li>
                   </ul>
@@ -502,7 +502,7 @@ export function ReservationList() {
                   <td data-l={tr("Quantity")}>
                     <div>
                       {units(r.qty)}
-                      <div className="mute sm">{rm(r.qty * r.terms.price)} total</div>
+                      <div className="mute sm">{rm(r.qty * r.terms.price)} {tr("total")}</div>
                     </div>
                   </td>
                   <td data-l={tr("When")} className="work-deadline">
@@ -582,7 +582,7 @@ export function ReservationDetail() {
       ? (seller ? tr("Respond by") : tr("Seller must respond by")) + formatDeadline(r.respondBy)
       : r.status === "confirmed"
         ? seller
-          ? "Collect by " + formatDeadline(r.collectBy)
+          ? tr("Collect by") + " " + formatDeadline(r.collectBy)
           : tr("Pay in person at pickup.")
         : r.status === "completed"
           ? r.disputed
@@ -604,7 +604,7 @@ export function ReservationDetail() {
         <dd>{t.sellerPin?<a className="link" href={"https://www.google.com/maps/search/?api=1&query="+t.sellerPin.join(",")} target="_blank" rel="noreferrer">{t.sellerArea}</a>:t.sellerArea}</dd>
         <dt>{tr("Shop hours")}</dt>
         <dd>
-          {formatTime(t.window.from)}–{formatTime(t.window.to)} daily
+          {formatTime(t.window.from)}–{formatTime(t.window.to)} {tr("daily")}
         </dd>
         <dt>{tr("Instructions")}</dt>
         <dd>{t.instr}</dd>
@@ -666,8 +666,8 @@ export function ReservationDetail() {
             <Disclosure title={tr("How this deadline works")} className="flat">
               <p className="mute sm">
                 {r.status === "pending"
-                  ? `Sellers have up to ${POLICY.respondH} hours to respond.`
-                  : `The seller holds units for up to ${POLICY.holdH} hours during the agreed collection window.`}
+                  ? tr(`Sellers have up to ${POLICY.respondH} hours to respond.`)
+                  : tr(`The seller holds units for up to ${POLICY.holdH} hours during the agreed collection window.`)}
               </p>
             </Disclosure>
           </div>
@@ -692,7 +692,7 @@ export function ReservationDetail() {
             </dd>
             <dt>{tr("Total")}</dt>
             <dd>
-              <b>{rm(r.qty * t.price)}</b> · pay in person
+              <b>{rm(r.qty * t.price)}</b> · {tr("pay in person")}
             </dd>
             <dt>{tr("Status")}</dt>
             <dd>

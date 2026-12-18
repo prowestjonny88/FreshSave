@@ -557,7 +557,7 @@ export function Picture({
     <img
       {...props}
       ref={image}
-      alt={unavailable && alt ? `${alt} · image unavailable` : alt}
+      alt={unavailable && alt ? `${alt} · ${tr("image unavailable")}` : alt}
       src={unavailable ? unavailableImage : src}
       srcSet={unavailable ? undefined : props.srcSet}
       data-image-unavailable={unavailable || undefined}
@@ -607,7 +607,7 @@ export function UnitBar({ ledger }: { ledger: UnitLedger }) {
       <div
         className="ubar"
         role="img"
-        aria-label={`${avail} available, ${held} held, ${handed} handed over, ${withdrawn} withdrawn of ${total} listed`}
+        aria-label={`${avail} ${tr("available")}, ${held} ${tr("held")}, ${handed} ${tr("handed over")}, ${withdrawn} ${tr("withdrawn")} ${tr("of")} ${total} ${tr("listed")}`}
       >
         {[
           [avail, "a"],
@@ -620,8 +620,8 @@ export function UnitBar({ ledger }: { ledger: UnitLedger }) {
         )}
       </div>
       <span className="ulg">
-        <b>{avail}</b> available · <b>{held}</b> held · <b>{handed}</b> handed over
-        {withdrawn > 0 && <> · {withdrawn} withdrawn</>} <span className="mute">of {total}</span>
+        <b>{avail}</b> {tr("available")} · <b>{held}</b> {tr("held")} · <b>{handed}</b> {tr("handed over")}
+        {withdrawn > 0 && <> · {withdrawn} {tr("withdrawn")}</>} <span className="mute">{tr("of")} {total}</span>
       </span>
     </div>
   );
