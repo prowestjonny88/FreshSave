@@ -392,12 +392,14 @@ function SellerPickup({ editing }: { editing: boolean }) {
           />
         </Field>
         <Field id="seller-address" label={tr("Public pickup address")}>
-          <input
+          <textarea
             id="seller-address"
             name="address"
             required
             minLength={8}
             maxLength={300}
+            autoComplete="street-address"
+            rows={2}
             value={address}
             onChange={(e) => setAddress(e.target.value)}
           />

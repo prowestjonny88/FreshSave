@@ -68,6 +68,7 @@ for (const width of [320, 390, 1440]) {
     await b.act("deletefood",'[data-id="'+record.id+'"]');
     await b.act("mok");
     assert.ok(!(await b.state()).inventory.some(i=>i.id===record.id));
+    assert.ok(!(await b.has("#toasts .has-undo")), "deleted food no longer offers Undo");
 
     await b.hash("#/item/l6");
     await b.act("reserve");

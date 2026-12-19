@@ -119,7 +119,7 @@ export function MarketSearch() {
               aria-label={tr("Search listings")}
               autoComplete="off"
               value={text}
-              placeholder={tr("Search sealed food near you…")}
+              placeholder={tr("Search food nearby")}
               onFocus={() => setOpen(true)}
               onClick={() => setOpen(true)}
               onChange={(event) => {

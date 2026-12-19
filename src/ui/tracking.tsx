@@ -1050,7 +1050,7 @@ export function Inventory() {
                               if (result.ok) {
                                 focusAfterRemoval(item);
                                 if (selected) setParams({st: "history"});
-                                notify(tr("Food record deleted"));
+                                notify(tr("Food record deleted"), undefined, "food:" + item.id);
                               }
                               return result;
                             }}>{tr("This permanently deletes the item from My food.")}</Confirm>)
