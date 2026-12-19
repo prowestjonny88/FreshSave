@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from "reac
 import { CATEGORIES, catLabel, LOCATIONS, RESCUE_CATS } from "../data.js";
 import { listingLedger } from "../domain/model.ts";
 import { areaOf, browse, distanceTo, listingStatus } from "../domain/selectors.ts";
-import { daysUntil, sellerResponseDeadline } from "../domain/time.ts";
+import { sellerResponseDeadline } from "../domain/time.ts";
 import {
   Avatar,
   Button,
@@ -130,26 +130,6 @@ export function MarketSearch() {
             <button className="go" type="submit">
               {tr("Search")}
             </button>
-            {location.pathname === "/market" && (
-              <button
-                type="button"
-                className="filter-trigger"
-                aria-label={tr("Filters")}
-                aria-controls="filters"
-                data-active={/[?&](min|max|expiry)=/.test(location.search)}
-                onClick={(event) => {
-                  event.currentTarget.focus();
-                  setOpen(false);
-                  (document.getElementById("filters") as HTMLDialogElement)?.showModal();
-                }}
-              >
-                <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M3 7h5m4 0h9M3 17h10m4 0h4" />
-                  <circle cx="10" cy="7" r="2" />
-                  <circle cx="15" cy="17" r="2" />
-                </svg>
-              </button>
-            )}
           </form>
           <div className={"sdrop" + (open ? " open" : "")} id="sdrop">
             {text ? (
@@ -294,7 +274,7 @@ function AreaPicker({ resetPage }: { resetPage: () => void }) {
       <div className="flex items-center justify-between">
         <h3 id="m-title">{tr("Choose your area")}</h3>
         <Button
-          className="hbtn"
+          className="hbtn area-close"
           aria-label={tr("Close")}
           onClick={() => {
             cancelLocationRequest();
@@ -332,37 +312,13 @@ function AreaPicker({ resetPage }: { resetPage: () => void }) {
 }
 
 export function Market() {
-  const { data, distance, setDistance } = useUI();
-  const [params, setParams] = useSearchParams();
-  const filterDrawer = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const mobile = window.matchMedia("(max-width: 1024px)");
-    const closeOnDesktop = () => {
-      if (!mobile.matches) filterDrawer.current?.close();
-    };
-    mobile.addEventListener("change", closeOnDesktop);
-    return () => mobile.removeEventListener("change", closeOnDesktop);
-  }, []);
-  const min = params.get("min") || "",
-    max = params.get("max") || "",
-    expiry = params.get("expiry") || "all";
+  const { data, distance } = useUI();
+  const [params] = useSearchParams();
   const category = params.get("cat"),
-    search = params.get("q") || "",
-    sort = params.get("sort") || "near";
-  const nearby = browse(data, search, distance);
-  const today = Date.now(),
-    results = nearby.filter(
-      (l) =>
-        (!category || l.cat === category) &&
-        (!min || l.price >= +min) &&
-        (!max || l.price <= +max) &&
-        (expiry === "all" || daysUntil(l.expiry, today) <= +expiry),
-    );
-  if (sort === "collect") results.sort((a, b) => listingCutoff(a) - listingCutoff(b));
-  if (sort === "low") results.sort((a, b) => a.price - b.price);
-  if (sort === "disc") results.sort((a, b) => 1 - b.price / b.orig - (1 - a.price / a.orig));
-  if (sort === "new") results.sort((a, b) => b.postedAt - a.postedAt);
-  if (sort === "exp") results.sort((a, b) => a.expiry.localeCompare(b.expiry));
+    search = params.get("q") || "";
+  const results = browse(data, search, distance).filter(
+    (listing) => !category || listing.cat === category,
+  );
   const cards = (items: typeof results) => (
     <div className="grid">
       {items.map((l) => (
@@ -376,110 +332,9 @@ export function Market() {
     </div>
   );
   const noResults = <Empty title={tr("No listings match right now.")} />;
-  function update(name: string, value: string) {
-    const next = new URLSearchParams(params);
-    if (name !== "offset") next.delete("offset");
-    if (value) next.set(name, value);
-    else next.delete(name);
-    setParams(next);
-  }
-  function reset() {
-    const next = new URLSearchParams(params);
-    for (const key of ["min", "max", "expiry", "sort", "offset"]) next.delete(key);
-    setDistance("all");
-    setParams(next);
-  }
   return (
     <div className="wrap">
       <section className="browse">
-        <dialog
-          ref={filterDrawer}
-          className="filters"
-          id="filters"
-          aria-label={tr("Filters")}
-
-          onClick={(event) => {
-            if (event.target !== event.currentTarget) return;
-            const bounds = event.currentTarget.getBoundingClientRect();
-            if (event.clientX >= bounds.right) event.currentTarget.close();
-          }}
-        >
-          <div className="fgrp fhead">
-            <b>{tr("Filters")}</b>
-            <Button className="link sm" act="freset" onClick={reset}>
-              {tr("Reset filters")}
-            </Button>
-            <Button className="link sm" onClick={() => filterDrawer.current?.close()}>
-              {tr("Close")}
-            </Button>
-          </div>
-          <div className="fgrp filter-fields">
-            <label className="filter-date">
-              {tr("Date on pack")}{" "}
-              <Select
-                data-f="expiry"
-                value={expiry}
-                onChange={(event) => update("expiry", event.target.value)}
-              >
-                <option value="all">{tr("Any date")}</option>
-                <option value="3">{tr("Within 3 days")}</option>
-                <option value="7">{tr("Within 7 days")}</option>
-              </Select>
-            </label>
-            <div className="pricefields">
-              <label>
-                <span>{tr("Min (RM)")}</span>
-                <input
-                  type="number"
-                  min={0}
-                  data-f="min"
-                  value={min}
-                  onChange={(event) => update("min", event.target.value)}
-                />
-              </label>
-              <label>
-                <span>{tr("Max (RM)")}</span>
-                <input
-                  type="number"
-                  min={0}
-                  data-f="max"
-                  value={max}
-                  onChange={(event) => update("max", event.target.value)}
-                />
-              </label>
-            </div>
-            <div className="pills">
-              {[
-                ["", "5", tr("Up to RM5")],
-                ["5", "10", "RM5–RM10"],
-                ["10", "20", "RM10–RM20"],
-                ["20", "", "RM20+"],
-              ].map(([low, high, label]) => (
-                <Button
-                  className={"pill" + (low === min && high === max ? " on" : "")}
-                  key={label}
-                  aria-pressed={low === min && high === max}
-                  onClick={() => {
-                    const next = new URLSearchParams(params);
-                    next.delete("offset");
-                    if (low && (min !== low || max !== high)) next.set("min", low);
-                    else next.delete("min");
-                    if (high && (min !== low || max !== high)) next.set("max", high);
-                    else next.delete("max");
-                    setParams(next);
-                  }}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-          </div>
-          <div className="fgrp filter-actions">
-            <Button className="btn block" onClick={() => filterDrawer.current?.close()}>
-              {tr("Show")} {results.length} {tr(results.length === 1 ? "result" : "results")}
-            </Button>
-          </div>
-        </dialog>
         <div id="results">
           <h1 className="sr-only">{tr("Find food")}</h1>
           {results.length ? cards(results) : noResults}
@@ -559,6 +414,12 @@ export function Item() {
   };
   function reserve() {
     if (!listing || respondBy === null) return;
+    const deadline = sellerResponseDeadline(
+      { from: listing.pickFrom, to: listing.pickTo, until: listing.pickupUntil },
+      Date.now(),
+    );
+    if (deadline === null) return;
+    const shownDeadline = Math.floor(deadline / 60_000) * 60_000;
     const requestId = crypto.randomUUID();
     dialog(
       <Confirm
@@ -570,6 +431,7 @@ export function Item() {
             id: listing.id,
             qty: count,
             requestId,
+            respondBy: shownDeadline,
             pickupAddress: seller?.area,
             pickupPin: seller?.pin ?? null,
           });
@@ -577,7 +439,7 @@ export function Item() {
           return result;
         }}
       >
-        <dl className="deflist tight">
+        <dl className="deflist tight reservation-summary">
           <dt>{tr("Total")}</dt>
           <dd>{rm(listing.price * count)} · {tr("pay at pickup")}</dd>
           <dt>{tr("Quantity")}</dt>
@@ -585,11 +447,11 @@ export function Item() {
           <dt>{tr("Listing cutoff")}</dt>
           <dd>{formatDeadline(listingCutoff(listing))}</dd>
           <dt>{tr("Seller responds by")}</dt>
-          <dd>{formatDeadline(respondBy)}</dd>
+          <dd>{formatDeadline(shownDeadline)}</dd>
         </dl>
         <p>
           {tr(
-            "Your request holds the selected units. Response time counts during pickup hours. If accepted, you’ll get a 4-digit pickup code and your own pickup deadline, which may be earlier than the listing cutoff. The agreed price and pickup details are locked for this reservation.",
+            "Your request holds the selected units. If accepted, you’ll get a 4-digit pickup code and your own pickup deadline. The agreed price and pickup details are locked for this reservation.",
           )}
         </p>
         <div className="pickup-safety">

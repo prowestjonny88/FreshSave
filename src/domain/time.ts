@@ -61,6 +61,13 @@ export function sellerResponseDeadline(window: PickupWindow, requestedAt: number
   return Math.min(latest, nextOpening + fullDays * DAY + remaining - fullDays * dailyTime);
 }
 
+// Keep the minute shown in confirmation when it still matches the server's response window.
+export function agreedResponseDeadline(actual: number, shown: number, now: number): number | null {
+  if (!Number.isFinite(shown) || shown % 60_000 !== 0 || shown <= now ||
+      shown > actual || actual - shown >= 120_000) return null;
+  return shown;
+}
+
 export function daysUntil(date: string, now: number): number {
   return (Date.parse(date) - Date.parse(storeDay(now))) / DAY;
 }

@@ -1,6 +1,4 @@
 import { tr } from "../locale.ts";
-import { lazy, Suspense } from "react";
-const PickupMap = lazy(() => import("./pickup-map.tsx"));
 const mapKey = (import.meta as ImportMeta & { env: Record<string, string> }).env.VITE_GEOAPIFY_KEY;
 import { Select } from "./select.tsx";
 import { useState, type FormEvent } from "react";
@@ -127,7 +125,7 @@ function ListingAction({
 }
 
 function ListingTable({ listings }: { listings: Listing[] }) {
-  const { data } = useUI();
+  const { data, dialog, run, notify } = useUI();
   if (!listings.length) return <Empty title={tr("No listings here.")} />;
   return (
     <div className="tblwrap">
@@ -200,6 +198,15 @@ function ListingTable({ listings }: { listings: Listing[] }) {
                     <Menu>
                       {edit && <Link to={"/sell/" + l.id}>{tr("Edit listing")}</Link>}
                       <Link to="/reservations?view=seller">{tr("Reservations")}</Link>
+                      {["closed", "completed"].includes(state) && (
+                        <Button className="menu-item d" act="deletelisting" data-id={l.id} onClick={() =>
+                          dialog(<Confirm title={tr("Delete this listing?")} action={tr("Delete")} danger submit={async () => {
+                            const result = await run("deleteListing", { id: l.id });
+                            if (result.ok) notify(tr("Listing deleted"));
+                            return result;
+                          }}>{tr("This permanently deletes the listing. Reservation records are kept.")}</Confirm>)
+                        }>{tr("Delete")}</Button>
+                      )}
                       {edit && state !== "ended" && <ListingAction l={l} action="withdraw" />}
                     </Menu>
                   </div>
@@ -292,10 +299,10 @@ export function ListingPage() {
   const { id } = useParams();
   const [params] = useSearchParams();
   const entry = useLocation().state as FoodDraft | undefined;
+  if (params.get("entry") === "inventory" && !entry?.id) return <Navigate replace to="/inventory" />;
   if (
     !data.session?.store.pickupReady ||
-    params.has("pickup") ||
-    (mapKey && !id && !data.session?.store.pin)
+    params.has("pickup")
   ) {
     return <SellerPickup editing={params.has("pickup")} />;
   }
@@ -331,7 +338,6 @@ function SellerPickup({ editing }: { editing: boolean }) {
   const { data, run } = useUI();
   const navigate = useNavigate();
   const store = data.session!.store;
-  const [pin, setPin] = useState(store.pin);
   const [address, setAddress] = useState(store.pickupReady ? store.area : "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -346,14 +352,33 @@ function SellerPickup({ editing }: { editing: boolean }) {
           if (saving) return;
           const fields = new FormData(event.currentTarget);
           const name = String(fields.get("name") || "").trim();
-          if (mapKey && !pin) return setError(tr("Choose a pickup point."));
+          const pickupAddress = address.trim();
+          if (name.length < 2 || pickupAddress.length < 8) return setError(tr("Enter a seller name and a public pickup address."));
           setSaving(true);
           setError("");
-          const result = await run("sellerPickup", { name, address: address.trim(), pin }).finally(
-            () => setSaving(false),
-          );
-          if (!result.ok) setError(result.error.message);
-          else if (editing) navigate("/listings", { replace: true });
+          let pin = pickupAddress === store.area ? store.pin : undefined;
+          try {
+            if (!pin && mapKey) {
+              const args = new URLSearchParams({ text: pickupAddress, filter: "countrycode:my", format: "json", limit: "1", apiKey: mapKey });
+              const response = await fetch("https://api.geoapify.com/v1/geocode/search?" + args, { signal: AbortSignal.timeout(8000) });
+              if (!response.ok) throw new Error("Location unavailable");
+              const location = (await response.json()).results?.[0];
+              if (!location || !Number.isFinite(location.lat) || !Number.isFinite(location.lon) ||
+                  (location.rank?.confidence ?? 0) < 0.5 ||
+                  ["city", "state", "country", "county", "postcode"].includes(location.result_type)) {
+                setError(tr("We couldn’t find this address. Add the street, city and postcode."));
+                return;
+              }
+              pin = [location.lat, location.lon];
+            }
+            const result = await run("sellerPickup", { name, address: pickupAddress, pin });
+            if (!result.ok) setError(result.error.message);
+            else if (editing) navigate("/listings", { replace: true });
+          } catch {
+            setError(tr("Couldn’t find the pickup location. Try again."));
+          } finally {
+            setSaving(false);
+          }
         }}
       >
         <Field id="seller-name" label={tr("Seller name")}>
@@ -366,18 +391,6 @@ function SellerPickup({ editing }: { editing: boolean }) {
             defaultValue={store.pickupReady ? store.name : ""}
           />
         </Field>
-        {mapKey && (
-          <Suspense fallback={<p>{tr("Loading map…")}</p>}>
-            <PickupMap
-              apiKey={mapKey}
-              point={pin}
-              select={(point, label) => {
-                setPin(point);
-                if (label) setAddress(label);
-              }}
-            />
-          </Suspense>
-        )}
         <Field id="seller-address" label={tr("Public pickup address")}>
           <input
             id="seller-address"
@@ -399,11 +412,7 @@ function SellerPickup({ editing }: { editing: boolean }) {
             {tr("Cancel")}
           </Link>
           <Button pending={saving} type="submit">
-            {mapKey
-              ? tr("Confirm pickup point")
-              : editing
-                ? tr("Save pickup location")
-                : tr("Continue to listing")}
+            {editing ? tr("Save pickup location") : tr("Continue to listing")}
           </Button>
         </div>
       </form>
@@ -549,8 +558,8 @@ function ListingEditor({
       if (draft.name.trim().length < 3)
         return fail(tr("Enter a product name (at least 3 characters)."), "name");
       if (!RESCUE_CATS.includes(draft.cat)) return fail(tr("Choose a category."), "cat");
-      if (draft.desc.trim().length < 10)
-        return fail(tr("Add a short description (at least 10 characters)."), "desc");
+      if (draft.desc.trim().length < 3)
+        return fail(tr("Add a short description (at least 3 characters)."), "desc");
       if (!draft.c1 || !draft.c2)
         return fail(tr("Seller declarations needed."), !draft.c1 ? "c1" : "c2");
     }
@@ -620,6 +629,7 @@ function ListingEditor({
       pack: packaging,
       publishNow: true,
       sourceId: entry?.id,
+      barcode: entry?.barcode ?? existing?.barcode ?? from?.barcode,
       publishId,
       id: existing?.id,
       qty: Number(draft.qty),

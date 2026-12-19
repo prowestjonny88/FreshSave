@@ -27,7 +27,7 @@ for (const width of [390, 1440]) {
       if (code.endsWith("9")) await categories("#bcnew-cat");
       else {
         assert.match(await b.text("#main"), /check digit/);
-        assert.equal(await b.text('#f-bc a[href*="entry=manual"]'), "Add food");
+        assert.equal(await b.text('#f-bc a[href*="entry=manual"]'), "Continue without barcode");
         await b.click('#f-bc a[href*="entry=manual"]');
         await categories("#wz-cat");
         assert.equal(await b.eval("return document.querySelector('#wz-name').value"), "");
@@ -69,18 +69,22 @@ for (const width of [390, 1440]) {
     console.log("PASS", width, "GPS-centred radius, default distance and empty category");
     await b.eval(`
       const key='freshsave-app-v2',s=JSON.parse(localStorage.getItem(key))
-      const fixture={...s.inventory[0],id:'sulam-test',owner:s.session,cat:'pantry',name:'Sample sealed oats',qty:3,initial:3,expiry:'2026-05-28',expiryType:'best-before',status:'active',log:[]}
+      const fixture={...s.inventory[0],id:'sulam-test',owner:s.session,cat:'pantry',name:'Sample sealed oats',qty:3,initial:3,barcode:undefined,expiry:'2026-05-28',expiryType:'best-before',status:'active',log:[]}
       s.inventory=[fixture,{...fixture,id:'past',expiry:'2026-05-01'},{...fixture,id:'chilled',cat:'dairy'},{...fixture,id:'used',status:'consumed',qty:0}]
       localStorage.setItem(key,JSON.stringify(s))`);
     await b.reload();
     await b.hash("#/inventory");
     assert.equal(await b.eval("return document.querySelectorAll('.sell-stock').length"), 1);
     await b.click("[data-food-id=sulam-test] .sell-stock");
+    assert.ok(await b.has("#bc-code"));
+    await b.type("#bc-code", "2603210543169");
+    await b.eval("document.querySelector('#f-bc').requestSubmit()");
+    await b.sleep(350);
     assert.equal(
       await b.eval("return document.querySelector('#wz-name').value"),
       "Sample sealed oats",
     );
-    await b.type("#wz-desc", "An unopened pack of oats.");
+    await b.type("#wz-desc", "Oat");
     for (const id of ["c1", "c2"]) await b.check('[data-b="wz.' + id + '"]');
     if (process.env.FRESHSAVE_TEST_HEIC) {
       const bytes = readFileSync(process.env.FRESHSAVE_TEST_HEIC).toString("base64");
@@ -115,6 +119,8 @@ for (const width of [390, 1440]) {
     const published = state.listings.find((l) => l.sourceId === "sulam-test");
     assert.ok(published.photos[0].startsWith("data:image/jpeg"));
     assert.equal(published.total, 2);
+    assert.equal(published.barcode,"2603210543169");
+    assert.equal(state.inventory.find(i=>i.id==="sulam-test").barcode,"2603210543169");
     console.log(
       "PASS",
       width,
@@ -128,6 +134,14 @@ for (const width of [390, 1440]) {
     await b.reload();
     assert.equal((await b.state()).inventory.find((i) => i.id === "sulam-test").qty, 3);
     console.log("PASS", width, "unsold units returned after withdrawal");
+    await b.hash("#/listings?tab=done");
+    const deleteListing = '[data-act=deletelisting][data-id="' + published.id + '"]';
+    await b.click('details:has(' + deleteListing + ') > summary');
+    await b.click(deleteListing);
+    await b.act("mok");
+    assert.ok(!(await b.state()).listings.some(l=>l.id===published.id));
+    assert.equal((await b.state()).inventory.find(i=>i.id==="sulam-test").qty,3);
+    console.log("PASS",width,"permanent closed listing deletion preserves returned stock");
 
     await b.hash("#/profile");
     for (const lang of ["ms", "en"]) {

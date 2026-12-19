@@ -1,4 +1,5 @@
 import * as core from "./demo-state.js";
+import { gtinOk } from "../domain/barcode.ts";
 import { CAT_KIND, CATEGORIES, LOCATIONS, RESCUE_CATS } from "../data.js";
 import type {
   Batch,
@@ -32,6 +33,7 @@ interface DemoState extends Omit<ViewData, "session" | "stores"> {
   sellers: ViewData["stores"];
   users: (Profile & { pw: string })[];
   threads: NonNullable<ViewData["threads"]>;
+  deletedListingRequests?: { seller: string; request: string }[];
 }
 const state = () => core.S as DemoState;
 const categoryImage = (id: string) => CAT_KIND[id as keyof typeof CAT_KIND] || "rice";
@@ -106,7 +108,7 @@ function validateFood(input: FoodInput, previous?: InventoryItem) {
 function validateListing(model: ListingInput, existing?: Listing) {
   if (model.name.trim().length < 3 || !RESCUE_CATS.includes(model.cat))
     invalid("Enter the product and choose an eligible category.", "name");
-  if (model.desc.trim().length < 10) invalid("Add a short description.", "desc");
+  if (model.desc.trim().length < 3) invalid("Add a short description.", "desc");
   const eligibility = core.eligibility({ ...model, c3: model.publishNow || model.c3 });
   if (!eligibility.ok) invalid(eligibility.errs.join(" "), "pack");
   if (
@@ -345,8 +347,21 @@ export function createDemoServices(): Services {
       }
     },
     deleteFood: ({ id }) => {
-      ownFood(id);
-      state().inventory = state().inventory.filter((item) => item.id !== id);
+      const item = ownFood(id);
+      if (item.status === "active" || item.qty !== 0) invalid("Only used or discarded food can be deleted.");
+      const linked = state().listings.filter(listing => listing.sourceId === id);
+      for (const listing of linked) {
+        const ledger = listingLedger(listing, state().reservations);
+        if (!listing.returned && (ledger.held || ledger.avail || listing.withdrawn || listing.status === "pending"))
+          invalid("Close the linked listing before deleting this food record.");
+      }
+      for (const listing of linked) {
+        if (listing.status === "active") bookingError(core.closeListing(listing, { cancelOpen: false }));
+        listing.sourceId = undefined;
+        listing.linked = false;
+        listing.returned = true;
+      }
+      state().inventory = state().inventory.filter((record) => record.id !== id);
     },
     findBarcode: ({ barcode }) =>
       state().catalogue.find((item) => item.barcode === barcode) ?? null,
@@ -390,6 +405,8 @@ export function createDemoServices(): Services {
       if (!store.pickupReady) invalid("Set up your public pickup location first.");
       const existing = input.id ? ownListing(input.id) : undefined;
       if (!existing && input.publishId) {
+        if (state().deletedListingRequests?.some(record => record.seller === store.id && record.request === input.publishId))
+          invalid("This listing was deleted.");
         const prior = state().listings.find(
           (l) => l.seller === store.id && l.publishId === input.publishId,
         );
@@ -398,6 +415,9 @@ export function createDemoServices(): Services {
       const sourceId = existing ? existing.sourceId : input.sourceId;
       const source = sourceId ? ownFood(sourceId) : undefined;
       const take = input.qty - (existing?.total ?? 0);
+      const barcode = input.barcode || existing?.barcode || source?.barcode;
+      if (input.barcode && !gtinOk(input.barcode)) invalid("That barcode’s check digit doesn’t match.");
+      if (source?.barcode && barcode !== source.barcode) invalid("Check the barcode in My food.");
       if (
         existing &&
         source &&
@@ -478,8 +498,12 @@ export function createDemoServices(): Services {
         price: Number(controlled.price.toFixed(2)),
         total: controlled.qty,
         photos: controlled.photos,
+        barcode,
       };
-      if (source) source.qty -= take;
+      if (source) {
+        source.qty -= take;
+        if (barcode) source.barcode = barcode;
+      }
       store.defaultInstr = values.instr;
       if (existing) {
         Object.assign(existing, values);
@@ -541,14 +565,23 @@ export function createDemoServices(): Services {
       bookingError(core.closeListing(listing, { cancelOpen, remove: false }));
       core.logAct("basket", `Closed listing ${listing.name}`);
     },
-    reserveListing: ({ id, qty, requestId, pickupAddress, pickupPin }) => {
-      const shop = state().sellers[state().listings.find((l) => l.id === id)?.seller || ""];
-      if (
-        pickupAddress &&
-        (shop?.area !== pickupAddress ||
-          JSON.stringify(shop.pin ?? null) !== JSON.stringify(pickupPin))
-      )
-        invalid("Pickup changed. Refresh to review it.");
+    deleteListing: ({ id }) => {
+      const listing = ownListing(id);
+      core.processExpiries();
+      const ledger = listingLedger(listing, state().reservations);
+      if (ledger.held || (listing.status !== "closed" && (ledger.avail || listing.status !== "active")))
+        invalid("Only completed or closed listings can be deleted.");
+      if (listing.sourceId && !listing.returned && listing.total !== ledger.handed)
+        invalid("Wait for unsold units to return to My food.");
+      const batch = listing.batchId ? ownBatch(listing.batchId) : undefined;
+      if (batch) batch.transferred = (batch.transferred || 0) + ledger.handed + (listing.removedQty || 0);
+      if (listing.publishId) {
+        state().deletedListingRequests ??= [];
+        state().deletedListingRequests!.push({ seller: listing.seller, request: listing.publishId });
+      }
+      state().listings = state().listings.filter(record => record.id !== id);
+    },
+    reserveListing: ({ id, qty, requestId, respondBy, pickupAddress, pickupPin }) => {
       const user = actor();
       const replay = state().reservations.find(
         (record) => record.buyerId === user.id && record.requestId === requestId,
@@ -558,10 +591,17 @@ export function createDemoServices(): Services {
           invalid("This request ID already belongs to a different reservation.");
         return replay.id;
       }
+      const shop = state().sellers[state().listings.find((l) => l.id === id)?.seller || ""];
+      if (
+        pickupAddress &&
+        (shop?.area !== pickupAddress ||
+          JSON.stringify(shop.pin ?? null) !== JSON.stringify(pickupPin))
+      )
+        invalid("Pickup changed. Refresh to review it.");
       const listing = records.listing(id);
       if (!listing) invalid("This listing is no longer available.");
       core.processExpiries();
-      const result = core.createReservation(listing, qty);
+      const result = core.createReservation(listing, qty, user, respondBy);
       if (!result.r)
         throw new RequestError("stock", result.error || "This listing is no longer available.");
       Object.assign(result.r, { requestId });

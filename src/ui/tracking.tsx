@@ -12,7 +12,6 @@ import {
   Badge,
   Button,
   Categories,
-  Check,
   Confirm,
   DateBadge,
   Disclosure,
@@ -160,7 +159,6 @@ export function FoodForm({
     expiry: draft.expiry || "",
     expiryType: draft.expiryType ?? ("" as DateType | ""),
     date: draft.date || today(),
-    confirmed: false,
   });
   const [errors, setErrors] = useState<Record<string, string>>({}),
     [saving, setSaving] = useState(false);
@@ -169,13 +167,12 @@ export function FoodForm({
     setValues((fields) => ({
       ...fields,
       [key]: value,
-      ...(["expiry", "expiryType"].includes(key) ? { confirmed: false } : {}),
     }));
     setErrors((fields) => ({ ...fields, [key]: "" }));
   };
   const title = draft.id ? tr("Edit item") : tr("Add food");
   const input = (
-    key: "name" | "qty" | "expiry" | "date",
+    key: "name" | "qty" | "expiry",
     label: string,
     type = "text",
     hint?: string,
@@ -186,7 +183,6 @@ export function FoodForm({
         type={type}
         value={values[key]}
         min={key === "qty" ? 1 : undefined}
-        max={key === "date" ? today() : undefined}
         onChange={(event) => change(key, event.target.value)}
       />
     </Field>
@@ -211,6 +207,7 @@ export function FoodForm({
     setSaving(true);
     const payload: FoodInput & { id?: string; source?: string; reservationId?: string } = {
       ...values,
+      confirmed: true,
       expiryType: values.expiryType,
       id: draft.id,
       expectedQty: draft.id ? draft.qty : undefined,
@@ -286,24 +283,7 @@ export function FoodForm({
         >
           <span>{tr("This date has already passed.")}</span>
         </p>
-        <Check
-          binding={prefix + ".ok"}
-          aria-invalid={!!errors.ok || undefined}
-          aria-describedby={errors.ok ? prefix + "-confirmation-error" : undefined}
-          checked={values.confirmed}
-          onChange={(event) => change("confirmed", event.target.checked)}
-        >
-          {tr("I have checked this date and its type against the pack")}
-        </Check>
-        {errors.ok && (
-          <p id={prefix + "-confirmation-error"} role="alert" className="hot">
-            {errors.ok}
-          </p>
-        )}
       </div>
-      <Disclosure title={tr("Purchase date")} className="flat" forceOpen={!!errors.date}>
-        {input("date", tr("Purchase date"), "date")}
-      </Disclosure>
       {errors.general && (
         <p role="alert" className="hot" tabIndex={-1} data-form-error>
           {errors.general}
@@ -398,6 +378,10 @@ export function Barcode() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const listing = params.get("for") === "sell";
+  const source = useLocation().state as FoodDraft | undefined;
+  const linked = listing && params.get("entry") === "inventory" && !!source?.id;
+  const continueLinked = (barcode?: string) =>
+    navigate("/sell?entry=inventory", { state: { ...source, barcode } });
   const [code, setCode] = useState(""),
     [outcome, setOutcome] = useState<CatalogueItem | null>(),
     [error, setError] = useState(""),
@@ -446,6 +430,10 @@ export function Barcode() {
       barcodeField.current?.focus();
       return;
     }
+    if (linked) {
+      continueLinked(barcode);
+      return;
+    }
     setLookingUp(true);
     const result = await run("findBarcode", { barcode });
     if (request !== latestLookup.current) return;
@@ -462,13 +450,15 @@ export function Barcode() {
     };
     navigate(listing ? "/sell?entry=barcode" : "/scan/result", { state: draft });
   }
+  if (listing && params.get("entry") === "inventory" && !linked)
+    return <Navigate replace to="/inventory" />;
   return (
     <>
       <div className="crumbs">
-        <Link to={listing ? "/sell" : "/scan"}>{listing ? tr("Sell food") : tr("Add food")}</Link> ›
+        <Link to={linked ? "/inventory" : listing ? "/sell" : "/scan"}>{linked ? tr("My food") : listing ? tr("Sell food") : tr("Add food")}</Link> ›
         {tr("Barcode lookup")}
       </div>
-      <Heading title={tr("Barcode lookup")} />
+      <Heading title={tr(linked ? "Add barcode" : "Barcode lookup")} sub={linked ? source?.name : undefined} />
       <div
         className={
           "bc barcode-workspace" +
@@ -529,20 +519,24 @@ export function Barcode() {
                 }}
               />
               <Button type="submit" pending={lookingUp} disabled={savingProduct}>
-                {tr("Look up")}
+                {tr(linked ? "Continue" : "Look up")}
               </Button>
             </div>
           </Field>
-          {listing ? (
+          {linked ? (
+            <Button className="btn sec mt-3" onClick={() => continueLinked()}>
+              {tr("Continue without barcode")}
+            </Button>
+          ) : listing ? (
             <Link className="btn sec mt-3" to="/sell?entry=manual">
-              {tr(fieldError ? "Add food" : "Enter by hand")}
+              {tr("Continue without barcode")}
             </Link>
           ) : (
             <Button
               className="btn sec mt-3"
               onClick={() => navigate("/scan/result", { state: {} })}
             >
-              {tr(fieldError ? "Add food" : "Enter by hand")}
+              {tr("Continue without barcode")}
             </Button>
           )}
           {mode === "demo" && (
@@ -1007,7 +1001,7 @@ export function Inventory() {
                                 now + 1800000 && (
                                 <Link
                                   className="ibtn sell-stock"
-                                  to="/sell?entry=inventory"
+                                  to={item.barcode ? "/sell?entry=inventory" : "/barcode?for=sell&entry=inventory"}
                                   state={draftFor(item)}
                                 >
                                   {tr("Sell")}
@@ -1048,7 +1042,20 @@ export function Inventory() {
                       </>
                     ) : (
                       <td data-l={tr("Status")}>
-                        <Badge>{item.status === "consumed" ? tr("Used") : tr("Discarded")}</Badge>
+                        <div className="history-status">
+                          <Badge>{item.status === "consumed" ? tr("Used") : tr("Discarded")}</Badge>
+                          <Button className="link delete-history" act="deletefood" data-id={item.id} onClick={() =>
+                            dialog(<Confirm title={tr("Delete this food record?")} action={tr("Delete")} danger submit={async () => {
+                              const result = await run("deleteFood", { id: item.id });
+                              if (result.ok) {
+                                focusAfterRemoval(item);
+                                if (selected) setParams({st: "history"});
+                                notify(tr("Food record deleted"));
+                              }
+                              return result;
+                            }}>{tr("This permanently deletes the item from My food.")}</Confirm>)
+                          }>{tr("Delete")}</Button>
+                        </div>
                       </td>
                     )}
                   </tr>

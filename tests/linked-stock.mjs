@@ -94,6 +94,9 @@ try {
   const link = '[data-food-id="' + source + '"] .sell-stock';
   await waitForControl(seller, link);
   await seller.click(link);
+  await waitForControl(seller, "#bc-code");
+  await seller.type("#bc-code", "2603210543169");
+  await seller.eval("document.querySelector('#f-bc').requestSubmit()");
   await waitForControl(seller, "#wz-name");
   assert.equal(await seller.eval("return document.querySelector('#wz-name').value"), name);
   await seller.type("#wz-desc", "Sealed test crackers for pickup.");

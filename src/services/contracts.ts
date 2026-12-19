@@ -104,7 +104,8 @@ export interface Commands {
   offerBatch: Command<ListingInput & { id?: string; countedExtra?: boolean }, string>;
   moveListing: Command<{ id: string }>;
   closeListing: Command<{ id: string; cancelOpen?: boolean }>;
-  reserveListing: Command<{ id: string; qty: number; requestId: string;pickupAddress?:string;pickupPin?:[number,number]|null }, string>;
+  deleteListing: Command<{ id: string }>;
+  reserveListing: Command<{ id: string; qty: number; requestId: string;respondBy?:number;pickupAddress?:string;pickupPin?:[number,number]|null }, string>;
   acceptReservation: Command<{ id: string }>;
   declineReservation: Command<{ id: string }>;
   cancelReservation: Command<{ id: string; reason?: string }>;

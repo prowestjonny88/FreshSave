@@ -27,6 +27,28 @@ export function Brand({ light = false, to = "/market" }: { light?: boolean; to?:
   );
 }
 
+function PasswordInput({ id, name, autoComplete, required, onChange }: {
+  id: string;
+  name: string;
+  autoComplete: string;
+  required?: boolean;
+  onChange: () => void;
+}) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="password-field">
+      <input id={id} name={name} type={visible ? "text" : "password"} autoComplete={autoComplete} required={required} onChange={onChange} autoCapitalize="none" spellCheck={false} />
+      <Button className="password-toggle" aria-label={tr(visible ? "Hide password" : "Show password")} aria-controls={id} aria-pressed={visible} onClick={() => setVisible(value => !value)}>
+        <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+          <circle cx="12" cy="12" r="3" />
+          {visible && <path d="M3 3l18 18" />}
+        </svg>
+      </Button>
+    </div>
+  );
+}
+
 export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
   const { run, mode, data } = useUI();
   const navigate = useNavigate(),
@@ -212,12 +234,12 @@ export function Auth({ page }: { page: "login" | "register" | "forgot" }) {
               </Field>
               {page !== "forgot" && (
                 <Field id="a-pw" label={tr("Password")}>
-                  <input id="a-pw" name="pw" type="password" autoComplete={page === "register" ? "new-password" : "current-password"} onChange={() => setConfirmationError("")} />
+                  <PasswordInput key={page} id="a-pw" name="pw" autoComplete={page === "register" ? "new-password" : "current-password"} onChange={() => setConfirmationError("")} />
                 </Field>
               )}
               {page === "register" && (
                 <Field id="a-confirm-pw" label={tr("Confirm password")} error={confirmationError}>
-                  <input id="a-confirm-pw" name="confirm-pw" type="password" autoComplete="new-password" required onChange={() => setConfirmationError("")} />
+                  <PasswordInput id="a-confirm-pw" name="confirm-pw" autoComplete="new-password" required onChange={() => setConfirmationError("")} />
                 </Field>
               )}
               {page === "login" && (

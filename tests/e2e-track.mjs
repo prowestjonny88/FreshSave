@@ -28,7 +28,7 @@ st = await b.state(); i1 = st.inventory.find((i) => i.id === 'i1'); eq([i1.qty, 
 await b.click(rowBtn('i1', 'discarded')); await b.click('[data-act=useall]'); await b.act('mok'); await b.sleep(300)
 st = await b.state(); i1 = st.inventory.find((i) => i.id === 'i1'); eq([i1.qty, i1.status], [0, 'discarded'], 'discarding all closes the item')
 await b.hash('#/inventory?st=history')
-ok(await b.has('tr[data-food-id=i1] [data-l="Status"]') && !(await b.has('tbody button')), 'history shows outcomes under Status without Restore actions')
+ok(await b.has('tr[data-food-id=i1] [data-l="Status"] [data-act=deletefood]') && !(await b.has('tbody button:not([data-act=deletefood])')), 'history shows outcomes and Delete without Restore actions')
 await b.hash('#/inventory'); await b.click(rowBtn('i2', 'consumed')); await b.sleep(300)
 st = await b.state(); eq(st.inventory.find((i) => i.id === 'i2').status, 'consumed', 'single-unit item closes immediately (with undo)')
 ok(!(await b.has('#modal h3') && (await b.modalOpen())), 'no dialog for a single unit')
@@ -64,9 +64,7 @@ await b.act('bcuse'); await b.sleep(300); eq(await b.eval('return location.hash'
 eq(await b.eval("return document.querySelector('#res-expiry').value"), '', 'barcode lookup leaves the printed date blank')
 await b.type('[data-b="res.expiryType"]', 'best-before')
 await b.type('#res-expiry', '2026-12-12')
-await b.eval("document.querySelector('#f-res').requestSubmit()"); await b.sleep(200)
-ok((await b.text('#main')).includes('Tick the box'), 'barcode entry requires date confirmation')
-await b.check('[data-b="res.ok"]')
+ok(!(await b.has('[data-b="res.ok"], #res-date')), "no redundant date checkbox or purchase date")
 await b.eval("document.querySelector('#f-res').requestSubmit()"); await b.sleep(350)
 ok((await b.eval('return location.hash')).startsWith('#/inventory?new='), 'confirmed barcode entry goes to My food')
 // manual add: date requires confirmation; past date warns
@@ -76,7 +74,7 @@ await b.type('#man-name', 'Test Biscuits'); await b.type('#man-cat', 'pantry'); 
 await b.eval(`document.querySelector('#f-man').requestSubmit()`); await b.sleep(200)
 ok((await b.modal()).includes('Choose the date type printed on the pack') && !(await b.eval(`return document.querySelector('[data-b="man.expiryType"]').value`)), 'new manual entry requires a deliberate date type')
 await b.type('[data-b="man.expiryType"]', 'best-before')
-ok(!(await b.eval(`return document.querySelector('#man-past').hidden`)), 'past date shows an inline notice'); await b.eval(`document.querySelector('#f-man').requestSubmit()`); await b.sleep(200); ok((await b.modal()).includes('Tick the box'), 'manual entry requires date confirmation')
+ok(!(await b.eval(`return document.querySelector('#man-past').hidden`)), 'past date shows an inline notice'); ok(!(await b.has('[data-b="man.ok"], #man-date')), "no redundant date checkbox or purchase date")
 ok(await b.eval(`const m=document.querySelector('#modal'); return m.contains(document.activeElement)`), 'focus is inside the dialog')
 await b.eval(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await b.sleep(150); ok(!(await b.modalOpen()), 'Escape closes the dialog')
 // reminders wording

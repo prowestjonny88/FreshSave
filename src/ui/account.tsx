@@ -1,6 +1,6 @@
 import {tr,language,selectLanguage,type Language} from "../locale.ts";
 import { Select } from "./select.tsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { CATEGORIES, ELIGIBILITY, LOCATIONS, photo } from "../data.js";
 import { type Preferences } from "../domain/model.ts";
@@ -253,6 +253,15 @@ export function Notifications() {
   const [tab, setTab] = useState("all");
   const [updating, setUpdating] = useState(false);
   const tabs = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const row = tabs.current;
+    const active = row?.querySelector(".tab.on");
+    if (!row || !active) return;
+    const bounds = row.getBoundingClientRect();
+    const target = active.getBoundingClientRect();
+    if (target.left < bounds.left) row.scrollLeft += target.left - bounds.left;
+    else if (target.right > bounds.right) row.scrollLeft += target.right - bounds.right;
+  }, [tab]);
   const all = data.notifs;
   const unreadOnPage = all.filter((n) => n.unread).length;
   const { read, unread } = data.notificationCounts ?? {
@@ -690,22 +699,8 @@ export function ProfilePage() {
               </div>
             </form>
           </Disclosure>
-          <div className="wnav">
-            <span />
-            <Button
-              className="btn danger"
-              act="logout"
-              onClick={async () => {
-                if ((await run("logout", undefined)).ok) navigate("/login");
-              }}
-            >{tr("Log out")}</Button>
-          </div>
-          <p className="mute sm">
-            <Link className="link" to="/about">{tr("Help & food rules")}</Link>
-            {mode === "demo" && (
-              <>
-                {" "}
-                ·{" "}
+          {mode === "demo" && (
+            <p className="mute sm">
                 <Button
                   className="link"
                   act="resetdemo"
@@ -724,9 +719,8 @@ export function ProfilePage() {
                     )
                   }
                 >{tr("Reset demo data")}</Button>
-              </>
-            )}
-          </p>
+            </p>
+          )}
         </section>
       </div>
     </>

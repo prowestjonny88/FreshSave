@@ -94,6 +94,7 @@ export interface ListingTerms {
   instr: string;
 }
 export interface Listing extends ListingTerms {
+  barcode?: string;
   linked?: boolean; sourceId?:string; publishId?:string; returned?:boolean;
   id: string;
   seller: string;
@@ -170,6 +171,7 @@ export interface UnitLedger {
   avail: number;
 }
 export interface ListingInput {
+  barcode?: string;
   sourceId?:string; publishNow?:boolean; publishId?:string;
   batchId?: string;
   setAside?: boolean;

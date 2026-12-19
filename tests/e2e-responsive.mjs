@@ -133,22 +133,9 @@ for (const role of ['individual', 'retailer']) {
           && button.getAttribute('aria-label') === 'Notifications, ${unread} unread';`), `@${w}px: ${unread} unread notifications fit without overlapping the account button`)
       await b.hash('#/market?browse=1')
       await b.send('Emulation.setFocusEmulationEnabled', { enabled: true })
-      await b.click('.filter-trigger')
-      ok(await b.eval(`const drawer = document.querySelector('#filters'); return drawer.matches(':modal') && drawer.contains(document.activeElement)`), `@${w}px: opening filters moves focus into a modal`)
-      ok(await b.eval(`
-        const drawer = document.querySelector('#filters');
-        return !drawer.querySelector('details, [name="collect"]') &&
-          [...drawer.querySelectorAll('[data-f]')].length === 3 &&
-          [...drawer.querySelectorAll('[data-f]')].every(field => field.checkVisibility());
-      `), `@${w}px: date and price fields are visible as soon as filters open`)
-      await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
-      await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
-      ok(await b.eval(`return document.querySelector('#filters').contains(document.activeElement)`), `@${w}px: Tab stays in filters`)
-      await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
-      await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
-      await b.sleep(150)
-      ok(await b.eval(`return !document.querySelector('#filters').open && document.activeElement.matches('.filter-trigger')`), `@${w}px: Escape closes filters and restores focus`)
+      ok(!(await b.has('.filter-trigger,#filters')), `@${w}px: marketplace filter panel is absent`)
       await b.act('loc')
+      ok(await b.eval(`const r=document.querySelector('.area-close').getBoundingClientRect();return r.width>=44&&r.height>=44`), `@${w}px: area close has a 44px touch target`)
       ok(await b.has('#modal [data-act=setloc][data-id=cheras]') && !await b.has('#modal input'),'manual area choices are immediately available')
       await b.act('setloc', '[data-id=cheras]')
       ok(await b.eval(`return !document.querySelector('#ov').classList.contains('open') && document.activeElement.matches('.locbtn-mobile') && document.querySelector('#locName').textContent === 'Cheras'`), `@${w}px: selecting an area updates the header and restores focus`)

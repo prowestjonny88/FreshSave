@@ -62,7 +62,7 @@ ok(page.includes('Handover recorded') && page.includes('RM8.00') && page.include
 ok(page.includes('Agreed terms') && !page.includes('Locked at booking') && page.includes('has since edited the listing'), 'the changed-listing note explains that agreed terms are kept')
 ok((await b.text('.confirm .deflist .sp.g')) === 'Handover recorded', 'completed handover uses a green badge')
 ok(!(await b.has('.confirm .safety')), 'completed records omit the before-pickup checklist')
-await b.act('addfrom'); await b.check('[data-b="man.ok"]'); await b.eval(`document.querySelector('#f-man').requestSubmit()`); await b.sleep(300)
+await b.act('addfrom'); await b.eval(`document.querySelector('#f-man').requestSubmit()`); await b.sleep(300)
 const savedFood = (await b.state()).inventory.find(item => item.reservationId === rid)
 eq(savedFood?.qty, r.qty, 'collected food is linked to its reservation')
 await b.hash('#/reservation/' + rid)

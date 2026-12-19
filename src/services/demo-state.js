@@ -9,7 +9,7 @@ import {
   SEED_RESERVATIONS,
 } from "../data.js";
 import {
-  sellerResponseDeadline,
+  sellerResponseDeadline, agreedResponseDeadline,
   collectionDeadline,
   daysUntil,
   lastCollectionDay,
@@ -401,11 +401,14 @@ export function reserveError(l, n, buyer = me(), now = Date.now()) {
     return "The collection window closes too soon to reserve this.";
   return "";
 }
-export function createReservation(l, n, buyer = me()) {
+export function createReservation(l, n, buyer = me(), shownDeadline) {
   const now = Date.now();
   const error = reserveError(l, n, buyer, now);
   if (error) return { error };
   const terms = snapshot(l);
+  const actualDeadline = sellerResponseDeadline(terms.window, now);
+  const deadline = shownDeadline === undefined ? actualDeadline : agreedResponseDeadline(actualDeadline, shownDeadline, now);
+  if (deadline === null) return { error: "Reservation deadline changed. Close and try again." };
   const r = {
     id: uid("r"),
     listingId: l.id,
@@ -416,7 +419,7 @@ export function createReservation(l, n, buyer = me()) {
     ref: rref(),
     pin: rpin(),
     createdAt: now,
-    respondBy: sellerResponseDeadline(terms.window, now),
+    respondBy: deadline,
     terms,
     events: [{ at: now, type: "requested" }],
   };

@@ -147,10 +147,7 @@ export async function createSupabaseServices(url: string, key: string): Promise<
         cat: query.params?.get("cat"),
         origin: query.origin,
         distance: query.page === "seller" ? "all" : query.distance,
-        min: query.params?.get("min"),
-        max: query.params?.get("max"),
-        expiry: query.params?.get("expiry"),
-        sort: query.params?.get("sort"),
+        sort: query.page === "inventory" ? query.params?.get("sort") : undefined,
         offset: Math.min(100_000, Math.max(0, Math.trunc(query.offset || 0))),
         area,
         ...inventoryOptions,
@@ -413,6 +410,7 @@ export async function createSupabaseServices(url: string, key: string): Promise<
         case "sellerPickup":
         case "moveListing":
         case "closeListing":
+        case "deleteListing":
           return await rpc(name, input, "freshsave_seller_command");
         case "resetDemo":
         case "openThread":

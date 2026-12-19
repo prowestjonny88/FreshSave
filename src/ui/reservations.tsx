@@ -301,7 +301,7 @@ function ReservationActions({
             >{tr("Cancel pickup")}</Button>
           )}
           <Button
-            className="btn sm sage"
+            className={detail ? "btn" : "btn sm"}
             act="rhandover"
             data-id={r.id}
             onClick={() => dialog(<Handover r={r} />)}
@@ -579,7 +579,7 @@ export function ReservationDetail() {
   const bannerStyle = { g: "", y: " wait", r: " bad", "": " closed" }[tone];
   const description =
     r.status === "pending"
-      ? (seller ? tr("Respond by") : tr("Seller must respond by")) + formatDeadline(r.respondBy)
+      ? (seller ? tr("Respond by") : tr("Seller must respond by")) + " " + formatDeadline(r.respondBy)
       : r.status === "confirmed"
         ? seller
           ? tr("Collect by") + " " + formatDeadline(r.collectBy)
@@ -660,19 +660,6 @@ export function ReservationDetail() {
       {!seller && r.status === "pending" && (
         <div className="box mute">{tr("Your pickup code and deadline appear here once the seller accepts. Check Reservations or in-app notifications for an update. If the seller doesn’t respond in time, the request expires.")}</div>
       )}
-      {open(r) && (
-        <div className="box deadline">
-          <div>
-            <Disclosure title={tr("How this deadline works")} className="flat">
-              <p className="mute sm">
-                {r.status === "pending"
-                  ? tr(`Sellers have up to ${POLICY.respondH} hours to respond.`)
-                  : tr(`The seller holds units for up to ${POLICY.holdH} hours during the agreed collection window.`)}
-              </p>
-            </Disclosure>
-          </div>
-        </div>
-      )}
       <div className="two">
         <div className="box">
           <h3>{tr("Agreed terms")}</h3>
@@ -743,7 +730,7 @@ export function ReservationDetail() {
           </ul>
         </Disclosure>
       </div>
-      <div className="row-acts end">
+      <div className="row-acts end reservation-actions">
         <ReservationActions seller={seller} r={r} detail />
       </div>
     </div>
