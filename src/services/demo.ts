@@ -34,6 +34,7 @@ interface DemoState extends Omit<ViewData, "session" | "stores"> {
   users: (Profile & { pw: string })[];
   threads: NonNullable<ViewData["threads"]>;
   deletedListingRequests?: { seller: string; request: string }[];
+  pickupContacts?: Record<string, string>;
 }
 const state = () => core.S as DemoState;
 const categoryImage = (id: string) => CAT_KIND[id as keyof typeof CAT_KIND] || "rice";
@@ -380,7 +381,7 @@ export function createDemoServices(): Services {
       state().catalogue = [item, ...state().catalogue.filter((entry) => entry.barcode !== barcode)];
       return item;
     },
-    sellerPickup: ({ name, address, pin }) => {
+    sellerPickup: ({ name, address, pin, whatsappNumber }) => {
       const { user, store } = requiredSession();
       if (
         name.trim().length < 2 ||
@@ -389,6 +390,13 @@ export function createDemoServices(): Services {
         address.trim().length > 300
       )
         invalid("Enter a seller name and a public pickup address.");
+      if (whatsappNumber && !/^[1-9][0-9]{7,14}$/.test(whatsappNumber))
+        invalid("Enter a valid WhatsApp number.", "whatsappNumber");
+      if (whatsappNumber !== undefined) {
+        const contacts = (state().pickupContacts ??= {});
+        if (whatsappNumber) contacts[store.id] = whatsappNumber;
+        else delete contacts[store.id];
+      }
       const area = LOCATIONS.find((area) => area.id === user.loc)!;
       Object.assign(store, {
         pin,
@@ -707,8 +715,18 @@ export function createDemoServices(): Services {
         if (r.status === "pending" && !r.sample && data.sellers[r.terms.sellerId]?.sample)
           scheduleSample(r.id);
       }
+      const pickup = query.page === "reservation"
+        ? data.reservations.find((r) => r.id === query.id && r.buyerId === user.id)
+        : undefined;
+      const pickupWhatsApp =
+        query.page === "sell" && query.params?.has("pickup")
+          ? data.pickupContacts?.[user.sellerId]
+          : pickup?.status === "confirmed" && pickup.collectBy >= Date.now()
+            ? data.pickupContacts?.[pickup.terms.sellerId]
+            : undefined;
       return structuredClone({
         session,
+        pickupWhatsApp,
         stores: data.sellers,
         inventory: data.inventory.filter(
           (record) => record.owner === user.id && (record.qty > 0 || record.status !== "active"),

@@ -155,6 +155,17 @@ export async function createSupabaseServices(url: string, key: string): Promise<
     });
     if (error) throw error;
     const view = { ...emptyView(), ...(data as Partial<ViewData>), recent };
+    const confirmedBuyer =
+      query.page === "reservation" &&
+      view.reservations.some(
+        (r) => r.id === query.id && r.status === "confirmed" && r.buyerId === view.session?.user.id,
+      );
+    if ((query.page === "sell" && query.params?.has("pickup")) || confirmedBuyer) {
+      const { data: number, error: contactError } = await client.rpc("freshsave_pickup_whatsapp",
+        confirmedBuyer ? { reservation_id: query.id } : {});
+      if (contactError && !confirmedBuyer) throw contactError;
+      if (typeof number === "string") view.pickupWhatsApp = number;
+    }
     if (
       query.page === "reservation" &&
       view.reservations.some(
@@ -407,7 +418,11 @@ export async function createSupabaseServices(url: string, key: string): Promise<
           for (const src of listing.photos) photos.push(await uploadPhoto(src, uploaded));
           return await rpc(name, { ...listing, photos }, "freshsave_seller_command");
         }
-        case "sellerPickup":
+        case "sellerPickup": {
+          const { error } = await client.rpc("freshsave_save_pickup", { input });
+          if (error) throw error;
+          return undefined;
+        }
         case "moveListing":
         case "closeListing":
         case "deleteListing":

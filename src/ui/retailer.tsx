@@ -11,6 +11,7 @@ import {
   type ListingInput,
 } from "../domain/model.ts";
 import { listingStatus } from "../domain/selectors.ts";
+import { normalizeWhatsAppNumber } from "../domain/whatsapp.ts";
 import {
   lastCollectionDay,
   pastCollectionDate,
@@ -339,8 +340,11 @@ function SellerPickup({ editing }: { editing: boolean }) {
   const navigate = useNavigate();
   const store = data.session!.store;
   const [address, setAddress] = useState(store.pickupReady ? store.area : "");
+  const [whatsapp, setWhatsApp] = useState(data.pickupWhatsApp ? "+" + data.pickupWhatsApp : "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [numberError, setNumberError] = useState("");
+  const whatsappNumber = normalizeWhatsAppNumber(whatsapp);
   return (
     <>
       <Heading title={tr("Pickup location")} />
@@ -353,6 +357,11 @@ function SellerPickup({ editing }: { editing: boolean }) {
           const fields = new FormData(event.currentTarget);
           const name = String(fields.get("name") || "").trim();
           const pickupAddress = address.trim();
+          if (whatsapp.trim() && whatsappNumber === null) {
+            setNumberError(tr("Enter a valid WhatsApp number."));
+            event.currentTarget.querySelector<HTMLInputElement>("#seller-whatsapp")?.focus();
+            return;
+          }
           if (name.length < 2 || pickupAddress.length < 8) return setError(tr("Enter a seller name and a public pickup address."));
           setSaving(true);
           setError("");
@@ -371,8 +380,11 @@ function SellerPickup({ editing }: { editing: boolean }) {
               }
               pin = [location.lat, location.lon];
             }
-            const result = await run("sellerPickup", { name, address: pickupAddress, pin });
-            if (!result.ok) setError(result.error.message);
+            const result = await run("sellerPickup", { name, address: pickupAddress, pin, whatsappNumber });
+            if (!result.ok) {
+              if (result.error.field === "whatsappNumber") setNumberError(result.error.message);
+              else setError(result.error.message);
+            }
             else if (editing) navigate("/listings", { replace: true });
           } catch {
             setError(tr("Couldn’t find the pickup location. Try again."));
@@ -404,6 +416,35 @@ function SellerPickup({ editing }: { editing: boolean }) {
             onChange={(e) => setAddress(e.target.value)}
           />
         </Field>
+        <Field
+          id="seller-whatsapp"
+          label={tr("WhatsApp number (optional)")}
+          hint={tr("Shared only with buyers whose pickups are confirmed.")}
+          error={numberError}
+        >
+          <input
+            id="seller-whatsapp"
+            type="tel"
+            name="whatsappNumber"
+            autoComplete="tel"
+            maxLength={32}
+            value={whatsapp}
+            onChange={(event) => {
+              setWhatsApp(event.target.value);
+              setNumberError("");
+            }}
+          />
+        </Field>
+        {whatsappNumber && (
+          <a
+            className="link pickup-whatsapp-test"
+            href={`https://wa.me/${whatsappNumber}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {tr("Test WhatsApp link")}
+          </a>
+        )}
         {error && (
           <p className="formerr" role="alert">
             {error}

@@ -1,9 +1,10 @@
-import {tr} from "../locale.ts";
+import { language, tr } from "../locale.ts";
 import { Select } from "./select.tsx";
 import { useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import type { Reservation } from "../domain/model.ts";
 import { POLICY, storeTime } from "../domain/time.ts";
+import { pickupWhatsAppUrl } from "../domain/whatsapp.ts";
 import {
   Avatar,
   Badge,
@@ -563,6 +564,10 @@ export function ReservationDetail() {
     );
   const seller = r.terms.sellerId === user?.sellerId,
     t = r.terms;
+  const contact = r.status === "confirmed" && r.buyerId === user?.id &&
+    r.collectBy >= Date.now() && data.pickupWhatsApp
+    ? pickupWhatsAppUrl(data.pickupWhatsApp, r.ref, language)
+    : null;
   const listing = data.listings.find((record) => record.id === r.listingId),
     store = data.stores[t.sellerId];
   const changed =
@@ -702,6 +707,15 @@ export function ReservationDetail() {
           <div className="box">
             <h3>{tr("Pickup")}</h3>
             {pickupDetails}
+            {contact && (
+              <a className="btn sec pickup-whatsapp" href={contact} target="_blank" rel="noopener noreferrer">
+                <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20.5 11.6a8.5 8.5 0 0 1-12.6 7.5l-4.4 1.2 1.2-4.4a8.5 8.5 0 1 1 15.8-4.3Z" />
+                  <path d="M8.2 8c.8 3.7 3 5.8 6.5 6.6l1-1.5-2.1-1.1-.9 1a7.1 7.1 0 0 1-2.9-2.9l1-.9-1.1-2.1Z" />
+                </svg>
+                <span>{tr("Message seller on WhatsApp")}</span>
+              </a>
+            )}
           </div>
         )}
       </div>

@@ -145,6 +145,7 @@ eq(await b.eval('return document.activeElement.id'), 'a-confirm-pw', 'sign-up fo
 await b.type('#a-confirm-pw', 'password99'); await register(); await b.sleep(500)
 eq(await b.eval('return location.hash'), '#/dashboard', 'new user lands on Today'); ok((await b.text('#main')).includes('Welcome to FreshSave') && (await b.text('#main')).includes('0/3 steps done'), 'first-time checklist shown')
 await b.hash('#/sell'); ok(await b.has('#seller-pickup'), 'a personal account can set up a pickup location and sell')
+ok(await b.eval("const input = document.querySelector('#seller-whatsapp'); return input && !input.required && input.value === ''"), 'first-time pickup setup offers an empty, optional WhatsApp field')
 await b.type('#seller-name', 'Test Pantry'); await b.type('#seller-address', 'Community centre main entrance, Bangsar')
 await b.eval(`document.querySelector('#seller-pickup').requestSubmit()`); await b.sleep(350)
 ok(await b.has('a[href="#/sell?entry=manual"]'), 'pickup setup opens the product entry options')

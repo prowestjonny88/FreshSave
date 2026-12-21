@@ -28,6 +28,7 @@ export interface ViewQuery {
 export interface ViewData {
   origin?:[number,number];
   session: Session | null;
+  pickupWhatsApp?: string;
   inventory: InventoryItem[];
   inventoryTotal?: number;
   inventoryCounts?: InventoryCounts | null;
@@ -88,7 +89,7 @@ export interface Commands {
   resetPassword: Command<{ email: string }>;
   changePassword: Command<{ current: string; password: string }>;
   profile: Command<{ name: string; email: string; loc: string; store: string; address: string }>;
-  sellerPickup: Command<{ pin?:[number,number]; name: string; address: string }>;
+  sellerPickup: Command<{ pin?:[number,number]; name: string; address: string; whatsappNumber?: string | null }>;
   preferences: Command<Partial<Preferences>>;
   hideOnboarding: Command<undefined>;
   resetDemo: Command<undefined>;
